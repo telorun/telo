@@ -3,6 +3,7 @@ import type {
   DateInputProps,
   DateTimeInputProps,
   NumberInputProps,
+  PasswordInputProps,
   TextAreaProps,
   TextInputProps,
   TimeInputProps,
@@ -20,7 +21,7 @@ const committing = (onCommit: (() => void) | undefined) =>
     },
   };
 
-export function TextInput({ id, part, name, type, value, onChange, onCommit, disabled, ...semantics }: TextInputProps) {
+export function TextInput({ id, part, name, type, value, onChange, onCommit, autocomplete, disabled, ...semantics }: TextInputProps) {
   return (
     <input
       {...aria(semantics)}
@@ -30,7 +31,30 @@ export function TextInput({ id, part, name, type, value, onChange, onCommit, dis
       id={id}
       name={name}
       type={type}
-      autoComplete="off"
+      autoComplete={autocomplete ?? "off"}
+      disabled={disabled}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      {...committing(onCommit)}
+    />
+  );
+}
+
+export function PasswordInput({ id, part, name, value, onChange, onCommit, autocomplete, revealed, disabled, ...semantics }: PasswordInputProps) {
+  return (
+    <input
+      {...aria(semantics)}
+      data-telo-part={part}
+      data-invalid={invalidMark(semantics.invalid)}
+      data-size={semantics.size}
+      id={id}
+      name={name}
+      type={revealed ? "text" : "password"}
+      autoComplete={autocomplete ?? "off"}
+      // A shown password is still one: never corrected, capitalized or spell-checked.
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
       disabled={disabled}
       value={value}
       onChange={(event) => onChange(event.target.value)}

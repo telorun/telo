@@ -1,0 +1,129 @@
+kind: Telo.Application
+metadata: { name: CapabilityMissing, version: 1.0.0 }
+imports: { Accounts: ../../.., Authz: ../../../../authz, Parts: ./parts }
+---
+kind: Accounts.Realm
+metadata: { name: bare }
+name: bare
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+---
+kind: Accounts.Realm
+metadata: { name: mailing }
+name: mailing
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://desk.example" }
+---
+# Keeps invitations, and nobody administers it.
+kind: Accounts.Realm
+metadata: { name: inviting }
+name: inviting
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://desk.example", invitations: { store: !ref Parts.invitations } }
+---
+kind: Accounts.SignIn
+metadata: { name: signIn }
+realm: !ref bare
+---
+kind: Accounts.ChangePassword
+metadata: { name: changePassword }
+realm: !ref bare
+---
+kind: Accounts.SignUp
+metadata: { name: signUp }
+realm: !ref bare
+---
+kind: Accounts.RequestSignUp
+metadata: { name: requestSignUp }
+realm: !ref bare
+---
+kind: Accounts.CompleteSignUp
+metadata: { name: completeSignUp }
+realm: !ref mailing
+---
+kind: Accounts.AcceptInvitation
+metadata: { name: acceptInvitation }
+realm: !ref inviting
+---
+kind: Accounts.RequestPasswordReset
+metadata: { name: requestPasswordReset }
+realm: !ref bare
+---
+kind: Accounts.ResetPassword
+metadata: { name: resetPassword }
+realm: !ref bare
+---
+kind: Accounts.RequestEmailChange
+metadata: { name: requestEmailChange }
+realm: !ref bare
+---
+kind: Accounts.ConfirmEmail
+metadata: { name: confirmEmail }
+realm: !ref bare
+---
+kind: Accounts.SendInvitation
+metadata: { name: sendInvitation }
+realm: !ref bare
+---
+kind: Accounts.ListInvitations
+metadata: { name: listInvitations }
+realm: !ref bare
+---
+kind: Accounts.RevokeInvitation
+metadata: { name: revokeInvitation }
+realm: !ref inviting
+---
+kind: Accounts.CreateUser
+metadata: { name: createUser }
+realm: !ref bare
+---
+kind: Accounts.UpdateUser
+metadata: { name: updateUser }
+realm: !ref mailing
+---
+kind: Accounts.SetUserPassword
+metadata: { name: setUserPassword }
+realm: !ref bare
+---
+kind: Accounts.DeleteUser
+metadata: { name: deleteUser }
+realm: !ref bare
+---
+kind: Accounts.EndUserSessions
+metadata: { name: endUserSessions }
+realm: !ref bare
+---
+kind: Accounts.CreateFirstAdministrator
+metadata: { name: createFirstAdministrator }
+realm: !ref mailing
+---
+# Administered and mailing but keeping no invitations: what is missing is named, and the other way of adding somebody.
+kind: Accounts.Realm
+metadata: { name: administered }
+name: administered
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://desk.example" }
+administration: { policy: { kind: Authz.RbacPolicy, permissions: !ref Parts.permissions, roles: [], assignments: [] } }
+---
+kind: Accounts.SendInvitation
+metadata: { name: inviteNobody }
+realm: !ref administered
+---
+kind: Accounts.ListInvitations
+metadata: { name: listNobody }
+realm: !ref administered
+---
+kind: Accounts.GetSetupStatus
+metadata: { name: getSetupStatus }
+realm: !ref mailing

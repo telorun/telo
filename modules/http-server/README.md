@@ -114,6 +114,17 @@ value:
 - [Log events](docs/log-events.md) — the `event_name` and attributes every implementation of this kind emits, the one record per request, and how to turn it off.
 - [Tracing](docs/tracing.md) — the one span each request is, its name, attributes and outcome, what runs beneath it, and continuing a caller's `traceparent`.
 
+## Languages
+
+The server's refusals are written in English and shipped in German, Spanish, French, Hindi, Italian, Japanese, Korean, Dutch, Polish, Portuguese, Russian, Turkish, Ukrainian and Chinese. List the ones you serve in the application's `translations.catalogs`:
+
+```yaml
+translations:
+  catalogs: [!ref Http.germanTranslations, !ref Http.polishTranslations]
+```
+
+A problem's `detail` is then shown in the [request's language](docs/request-language.md). A `Telo.TextTranslations` of your own, listed later, rewords any text.
+
 ## Implementation Contract
 
 The `Http.Server` and `Http.Api` manifests in Telo are designed to be strictly language-agnostic and framework-agnostic. To maintain the "Zero Lock-in" promise, the underlying HTTP engine (e.g. Fastify in Node.js, Actix in Rust) is treated purely as an implementation detail. All HTTP modules integrated into the Telo kernel MUST adhere to this behavioural contract.
@@ -128,6 +139,7 @@ Telo standardizes on the OpenAPI specification format for paths.
 
 - **Standard:** path parameters MUST be enclosed in curly braces: `{parameterName}`.
 - **Module responsibility:** the underlying HTTP module must parse the Telo path and translate it into its framework's native routing syntax at startup.
+- **Length:** a parameter may be as long as the request line allows (Node's `--max-http-header-size`, 16 KiB by default). A route that needs a shorter one says so with `maxLength` in `request.schema.params`.
 
 **Example manifest path:** `/api/v1/users/{userId}`
 

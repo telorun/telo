@@ -66,6 +66,19 @@ steps:
       query: { page: "2" }
       headers: { x-probe: seen }
       body: { note: hello }
+  # Past the router's own default of 100 characters.
+  - name: long
+    invoke:
+      kind: Http.Request
+      client: !ref client
+      url: /echo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      method: POST
+      query: { page: "2" }
+      headers: { x-probe: seen }
+      body: { note: hello }
+  - name: checkLong
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "[steps.long.result.status, steps.long.result.body.fromParams]", expected: [200, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:

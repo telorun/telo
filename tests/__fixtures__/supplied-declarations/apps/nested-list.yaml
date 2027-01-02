@@ -1,0 +1,28 @@
+# Places a screen per API it lists, and one over the library's own API.
+kind: Telo.Application
+metadata: { name: NestedList, version: 1.0.0 }
+imports: { Acme: ../acme }
+targets: [!ref screens, !ref house]
+---
+kind: Acme.ScreenList
+metadata: { name: screens }
+apis: { full: !ref api, bare: !ref plain }
+---
+kind: Acme.HouseRouter
+metadata: { name: house }
+---
+kind: Acme.Realm
+metadata: { name: realm }
+email: { from: shop@acme.example }
+---
+kind: Acme.Api
+metadata: { name: api }
+realm: !ref realm
+roles: { owner: everything }
+---
+kind: Acme.Realm
+metadata: { name: silent }
+---
+kind: Acme.Api
+metadata: { name: plain }
+realm: !ref silent

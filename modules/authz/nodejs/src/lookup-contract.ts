@@ -23,10 +23,11 @@ export interface RoleGrant {
   readonly permissions: readonly string[];
 }
 
-/** A role a manifest writes, for the policy's creation-time check. */
-export interface DeclaredGrant {
-  readonly role: string;
-  readonly permission: string;
+/** A role a manifest writes. `description` is null when it has none. */
+export interface DeclaredRole {
+  readonly name: string;
+  readonly permissions: readonly string[];
+  readonly description: string | null;
 }
 
 /** Where roles are looked up. */
@@ -36,9 +37,10 @@ export interface RoleLookup {
     names: readonly string[],
     ctx?: InvokeContext,
   ): Promise<{ outcome: "answered"; roles: readonly RoleGrant[] }>;
-  /** Optional. A lookup whose roles are written in a manifest lists every grant, so the
-   *  policy can refuse one outside its permissions when a manifest was not checked. */
-  declaredGrants?(): readonly DeclaredGrant[];
+  /** Optional. A lookup whose roles are written in a manifest lists every one, so the
+   *  policy's roles can be enumerated and a permission outside the policy's refused when
+   *  a manifest was not checked. */
+  declaredRoles?(): readonly DeclaredRole[];
 }
 
 /** Where a caller's assigned roles are looked up. */

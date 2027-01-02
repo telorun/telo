@@ -6,15 +6,15 @@ metadata:
   license: MIT
   categories: [Security, Data]
   description: >-
-    Durable storage for sign-in users in a table of the application's own database,
-    shared by every replica: signing people up, finding them by identifier, listing,
-    renaming, disabling and deleting them, and changing or upgrading their password
-    hash, each in one statement, so a change holds on every replica at the next login.
+    Durable storage for sign-in users and pending invitations in tables of the
+    application's own database, shared by every replica: signing people up, finding,
+    searching, listing, renaming, disabling and deleting them, upgrading password
+    hashes, and keeping each invited address until it is accepted or dropped.
 requires: { telo: ">=0.151.0" }
 imports: { Sql: ../sql, Identity: ../identity }
 exports:
-  kinds: [UserStore]
-  # The controller every engine module re-exports under its own store kind, so the
+  kinds: [UserStore, InvitationStore]
+  # The controllers every engine module re-exports under its own store kinds, so the
   # implementation is one module across engines.
   code:
     - specifier: "@telorun/identity-sql"
@@ -31,7 +31,7 @@ metadata:
     Users kept in a table of the application's own database, readable and writable
     from every replica at once. One row per user; a create, rename, disable or password
     change is one statement, so racing replicas answer the way a serial order would.
-    Nothing is cached.
+    A listing also counts its matches. Nothing is cached.
 extends: Identity.UserStore
 schema:
   type: object
@@ -52,4 +52,34 @@ schema:
       description: >-
         The store's table, declared with the engine module's own user table kind.
         One table holds one store's users.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+---
+kind: Telo.Abstract
+metadata:
+  name: InvitationStore
+  description: >-
+    Pending invitations kept in a table of the application's own database, one row
+    per realm and address, readable and writable from every replica at once. Sendings
+    of one address at once leave one row, and rows past their time are reclaimed in the
+    background.
+extends: Identity.InvitationStore
+schema:
+  type: object
+  required: [connection, schema, table]
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The engine schema that lists the store's table. It creates and migrates
+        the table and renders its name; the store issues no DDL.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    table:
+      title: Table
+      description: >-
+        The store's table, declared with the engine module's own invitation table
+        kind. One table holds the invitations of any number of realms.
       x-telo-ref: { kind: Sql.Table, use: dependency }

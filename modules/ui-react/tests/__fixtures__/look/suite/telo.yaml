@@ -249,6 +249,61 @@ steps:
         cardFirst: {"close": "static", "beside": [0, null, null], "covered": false}
         hiddenTitle: {"close": "static", "beside": [0, null, null], "covered": false}
         headed: {"close": "absolute", "beside": [null, null, null], "covered": false}
+  - name: cardForms
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const { host, part, p, button, element, measure } = window.look;
+        const form = (id) => part("form", p(id) + part("form-actions", button(id + "-go"), `id="${id}-actions"`));
+        const drawn = (id) => {
+          const actions = element(id + "-actions");
+          const style = getComputedStyle(actions);
+          return {
+            footer: parseFloat(style.borderTopWidth) > 0 || style.backgroundColor !== "rgba(0, 0, 0, 0)",
+            position: style.position,
+            bleeds: parseFloat(style.marginLeft) < 0 || parseFloat(style.marginBottom) < 0,
+          };
+        };
+        const surface = (body) => `<section data-telo-part="surface" data-surface="drawer" style="width: 600px">${part("surface-body", body, 'id="body"')}</section>`;
+        const own = measure(surface(form("own")), () => drawn("own"));
+        const carded = measure(surface(part("card", form("carded"))), () => ({
+          ...drawn("carded"),
+          bodyKeepsItsFoot: parseFloat(getComputedStyle(element("body")).paddingBottom) > 0,
+        }));
+        const surfaceInACard = measure(part("card", surface(form("inside"))), () => drawn("inside"));
+        const cardedOnAPage = measure(`<section data-telo-part="surface" data-surface="page">${part("surface-body", part("card", form("paged")))}</section>`, () => ({
+          ...drawn("paged"),
+          inset: parseFloat(getComputedStyle(element("paged-actions")).paddingTop),
+        }));
+        return { own, carded, surfaceInACard, cardedOnAPage };
+        }
+  - name: cardFormsHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.cardForms.result.value"
+      expected:
+        own: { footer: true, position: sticky, bleeds: true }
+        carded: { footer: false, position: static, bleeds: false, bodyKeepsItsFoot: true }
+        surfaceInACard: { footer: true, position: sticky, bleeds: true }
+        cardedOnAPage: { footer: false, position: static, bleeds: false, inset: 0 }
+  - name: compactBar
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        const { part, button, element, at, measure } = window.look;
+        const bar = part("bar", part("bar-start") + part("bar-center", button("go")) + part("bar-end"), 'id="bar"');
+        const middle = (id) => (at(id).left + at(id).right) / 2;
+        return measure(`<div data-compact="true">${bar}</div>`, () => Math.round(middle("go") - middle("bar")));
+        }
+  - name: compactBarHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.compactBar.result.value"
+      expected: 0
   - name: scrolling
     invoke: { kind: Pw.Evaluate, host: !ref browser }
     inputs:
@@ -343,6 +398,40 @@ steps:
         equalCards: true
         mixed: {"equal": true, "otherKeepsItsOwn": true}
         headerTextDrop: 0
+  - name: olderTheme
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      function: |-
+        async () => {
+        /* A theme written before options had hints styles none of them: its rules for them are
+           taken out, leaving what the renderer itself lays out. */
+        const strip = (list, mechanics) => {
+          for (let index = list.cssRules.length - 1; index >= 0; index--) {
+            const rule = list.cssRules[index];
+            if (rule.styleSheet) strip(rule.styleSheet, mechanics);
+            else if (rule.cssRules && !rule.selectorText) strip(rule, mechanics || rule.name === "telo.control");
+            else if (!mechanics && rule.selectorText?.includes("option-hint")) list.deleteRule(index);
+          }
+        };
+        for (const sheet of document.styleSheets) strip(sheet, false);
+        const { host, part, measure } = window.look;
+        const hint = "A sentence saying what choosing this lets a person do, long enough for two lines of a phone.";
+        const option = (label) => `<button data-telo-part="option" data-size="md" type="button"><span>${label}</span><span data-telo-part="option-hint">${hint}</span></button>`;
+        host.style.width = "390px";
+        const drawn = measure(part("field", part("options", option("Read") + option("Write"), 'role="group"')), () => {
+          const edge = host.getBoundingClientRect().right;
+          const [first, second] = [...host.querySelectorAll('[data-telo-part="option"]')].map((each) => each.getBoundingClientRect());
+          return { fits: Math.max(first.right, second.right) <= edge + 0.5, stacked: second.top >= first.bottom };
+        });
+        host.style.width = "800px";
+        return drawn;
+        }
+  - name: olderThemeHolds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.olderTheme.result.value"
+      expected: { fits: true, stacked: true }
   - name: screenOpen
     invoke: { kind: Pw.Navigate, host: !ref browser }
     inputs: { session: !cel "resources.tab.status.session", url: !cel "inputs.url + '/screen'" }

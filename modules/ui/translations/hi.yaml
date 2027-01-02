@@ -308,6 +308,8 @@ messages:
   entryValue: "मान"
   addEntry: "प्रविष्टि जोड़ें"
   removeEntry: "प्रविष्टि हटाएँ"
+  showPassword: "पासवर्ड दिखाएँ"
+  hidePassword: "पासवर्ड छिपाएँ"
   duplicateKey: "किसी अन्य प्रविष्टि की यही कुंजी है"
   emptyKey: "कुंजी आवश्यक है"
   moveEntryUp: "ऊपर ले जाएँ"

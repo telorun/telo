@@ -1,0 +1,236 @@
+kind: Telo.Application
+metadata:
+  name: AccountsEmailChangeTest
+  version: 1.0.0
+  description: |
+    Changing what a person signs in with: the link goes to the new address, confirming it
+    replaces the identifier and proves it, an address taken meanwhile is refused, and a link
+    asked for under an earlier identifier or password, or for a disabled account, is worth
+    nothing. It asks for the current password, and a proven previous address is told.
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  Identity: ../../identity
+  Mail: ../../mail
+  Assert: ../../assert
+  KvStoreMemory: ../../kv-store-memory
+  InterruptedStore: ./__fixtures__/interrupted-store
+targets: [!ref changes, !ref refuses, !ref proof, !ref voided, !ref notices, !ref resetMidway]
+---
+kind: Accounts.RequestEmailChange
+metadata: { name: request }
+realm: !ref Wired.realm
+---
+kind: Accounts.ConfirmEmail
+metadata: { name: confirm }
+realm: !ref Wired.realm
+---
+kind: Identity.GetUser
+metadata: { name: getUser }
+store: !ref Wired.users
+---
+kind: Identity.UpdateUser
+metadata: { name: updateUser }
+store: !ref Wired.users
+---
+# A user of some name, and the link that makes an address what they sign in with.
+kind: Telo.Sequence
+metadata: { name: moving }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [from, to], properties: { from: { type: string }, to: { type: string } } }
+steps:
+  - { name: user, invoke: !ref Wired.seed, inputs: { identifier: !cel "inputs.from", password: a long password } }
+  - { name: request, invoke: !ref request, inputs: { subject: !cel "steps.user.result.subject", email: !cel "inputs.to", currentPassword: a long password } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: !cel "inputs.to" }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+outputs: { subject: !cel "steps.user.result.subject", token: !cel "steps.mail.result.token", mail: [!cel "steps.mail.result.subject", !cel "steps.mail.result.text"] }
+---
+kind: Telo.Sequence
+metadata: { name: changes }
+steps:
+  - { name: ada, invoke: !ref moving, inputs: { from: ada, to: ada@acme.example } }
+  - { name: opened, invoke: !ref Wired.attempt, inputs: { identifier: ada, password: a long password } }
+  - { name: confirmed, invoke: !ref confirm, inputs: { token: !cel "steps.ada.result.token" } }
+  - { name: again, invoke: !ref confirm, inputs: { token: !cel "steps.ada.result.token" } }
+  - { name: user, invoke: !ref getUser, inputs: { subject: !cel "steps.ada.result.subject" } }
+  - { name: oldName, invoke: !ref Wired.attempt, inputs: { identifier: ada, password: a long password } }
+  - { name: address, invoke: !ref Wired.attempt, inputs: { identifier: Ada@acme.example, password: a long password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        mail: [!cel "steps.ada.result.mail[0]", !cel "replace(steps.ada.result.mail[1], steps.ada.result.token, '<token>')"]
+        opened: !cel "steps.opened.result.ended"
+        confirmed: !cel "steps.confirmed.result"
+        again: !cel "steps.again.result"
+        user: [!cel "steps.user.result.identifier", !cel "steps.user.result.emailVerifiedAt != null"]
+        signIns: [!cel "steps.oldName.result.ended", !cel "steps.address.result.ended"]
+      expected:
+        mail: [Confirm your new address for desk.example, "Open this link to make this address your sign-in name: https://desk.example/sign-in/confirm-email/<token> — If you did not ask for this, ignore this mail."]
+        opened: signedIn
+        confirmed: { confirmed: true }
+        again: { confirmed: false, reason: linkInvalid }
+        user: [ada@acme.example, true]
+        signIns: [invalidCredentials, signedIn]
+---
+kind: Telo.Sequence
+metadata: { name: refuses }
+steps:
+  - { name: bea, invoke: !ref moving, inputs: { from: bea, to: shared@acme.example } }
+  - { name: taker, invoke: !ref Wired.seed, inputs: { identifier: shared@acme.example, password: a long password } }
+  - { name: taken, invoke: !ref confirm, inputs: { token: !cel "steps.bea.result.token" } }
+
+  - { name: cleo, invoke: !ref moving, inputs: { from: cleo, to: cleo@acme.example } }
+  - { name: rename, invoke: !ref updateUser, inputs: { subject: !cel "steps.cleo.result.subject", identifier: cleo.b } }
+  - { name: afterRename, invoke: !ref confirm, inputs: { token: !cel "steps.cleo.result.token" } }
+
+  - { name: dan, invoke: !ref moving, inputs: { from: dan, to: dan@acme.example } }
+  - { name: disable, invoke: !ref updateUser, inputs: { subject: !cel "steps.dan.result.subject", disabled: true } }
+  - { name: afterDisable, invoke: !ref confirm, inputs: { token: !cel "steps.dan.result.token" } }
+
+  - { name: unknown, invoke: !ref request, inputs: { subject: usr_nobody, email: silent@acme.example, currentPassword: a long password } }
+  - { name: disabled, invoke: !ref request, inputs: { subject: !cel "steps.dan.result.subject", email: silent@acme.example, currentPassword: a long password } }
+  # Mailed after the two before it were asked for, so theirs would be in the box by now.
+  - { name: marker, invoke: !ref moving, inputs: { from: marker, to: marker@acme.example } }
+  - { name: silent, invoke: { kind: Mail.CaptureRead, capture: !ref Wired.mailbox }, inputs: { to: silent@acme.example } }
+
+  - name: username
+    try:
+      - { name: usernameTry, invoke: !ref request, inputs: { subject: !cel "steps.bea.result.subject", email: bea, currentPassword: a long password } }
+      - { name: usernameAccepted, throw: { code: TEST_FAILED, message: a name that is no address was accepted } }
+    catch:
+      - { name: usernameFailure, value: !cel "error.data.issues" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        taken: !cel "steps.taken.result"
+        afterRename: !cel "steps.afterRename.result"
+        afterDisable: !cel "steps.afterDisable.result"
+        silent: [!cel "steps.unknown.result", !cel "steps.disabled.result", !cel "size(steps.silent.result.messages)"]
+        username: !cel "steps.usernameFailure.result"
+      expected:
+        taken: { confirmed: false, reason: emailTaken }
+        afterRename: { confirmed: false, reason: linkInvalid }
+        afterDisable: { confirmed: false, reason: linkInvalid }
+        silent: [{ accepted: false, reason: mismatch }, { accepted: false, reason: mismatch }, 0]
+        username: [{ pointer: /email, keyword: format, params: { format: email } }]
+---
+# The current password, and nothing said about who has the new address.
+kind: Telo.Sequence
+metadata: { name: proof }
+steps:
+  - { name: gus, invoke: !ref Wired.seed, inputs: { identifier: gus, password: a long password } }
+  - { name: hana, invoke: !ref Wired.seed, inputs: { identifier: hana, password: a long password } }
+  - { name: ivo, invoke: !ref Wired.seed, inputs: { identifier: ivo, password: a long password } }
+  - { name: holder, invoke: !ref Wired.seed, inputs: { identifier: held@acme.example, password: a long password } }
+  - { name: wrong, invoke: !ref request, inputs: { subject: !cel "steps.gus.result.subject", email: refused@acme.example, currentPassword: a wrong password } }
+  - { name: empty, invoke: !ref request, inputs: { subject: !cel "steps.gus.result.subject", email: refused@acme.example, currentPassword: "" } }
+  - { name: third, invoke: !ref request, inputs: { subject: !cel "steps.gus.result.subject", email: refused@acme.example, currentPassword: another wrong one } }
+  - { name: spent, invoke: !ref request, inputs: { subject: !cel "steps.gus.result.subject", email: refused@acme.example, currentPassword: a long password } }
+  - { name: taken, invoke: !ref request, inputs: { subject: !cel "steps.hana.result.subject", email: held@acme.example, currentPassword: a long password } }
+  - { name: free, invoke: !ref request, inputs: { subject: !cel "steps.ivo.result.subject", email: free@acme.example, currentPassword: a long password } }
+  - { name: delivered, invoke: !ref Wired.mailed, inputs: { to: free@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: nothing, invoke: { kind: Mail.CaptureRead, capture: !ref Wired.mailbox }, inputs: { to: refused@acme.example } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: [!cel "steps.wrong.result", !cel "steps.empty.result", !cel "steps.third.result", !cel "steps.spent.result", !cel "size(steps.nothing.result.messages)"]
+        alike: [!cel "steps.taken.result", !cel "steps.free.result"]
+      expected:
+        refused:
+          - { accepted: false, reason: mismatch }
+          - { accepted: false, reason: mismatch }
+          - { accepted: false, reason: mismatch }
+          - { accepted: false, reason: throttled }
+          - 0
+        alike: [{ accepted: true }, { accepted: true }]
+---
+kind: Accounts.ChangePassword
+metadata: { name: changePassword }
+realm: !ref Wired.realm
+---
+# A password changed by any of the three ways voids the link asked under the old one.
+kind: Telo.Sequence
+metadata: { name: voided }
+steps:
+  - { name: jo, invoke: !ref moving, inputs: { from: jo, to: jo@acme.example } }
+  - { name: changed, invoke: !ref changePassword, inputs: { subject: !cel "steps.jo.result.subject", sessionId: null, currentPassword: a long password, newPassword: the second password } }
+  - { name: afterChange, invoke: !ref confirm, inputs: { token: !cel "steps.jo.result.token" } }
+
+  - { name: kim, invoke: !ref moving, inputs: { from: kim.old@acme.example, to: kim@acme.example } }
+  - { name: forgot, invoke: { kind: Accounts.RequestPasswordReset, realm: !ref Wired.realm }, inputs: { email: kim.old@acme.example } }
+  - { name: resetMail, invoke: !ref Wired.mailed, inputs: { to: kim.old@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: reset, invoke: { kind: Accounts.ResetPassword, realm: !ref Wired.realm }, inputs: { token: !cel "steps.resetMail.result.token", password: the second password } }
+  - { name: afterReset, invoke: !ref confirm, inputs: { token: !cel "steps.kim.result.token" } }
+
+  - { name: lee, invoke: !ref moving, inputs: { from: lee, to: lee@acme.example } }
+  - { name: set, invoke: { kind: Accounts.SetUserPassword, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.lee.result.subject", password: the second password, by: { issuer: null, subject: ada } } }
+  - { name: afterSet, invoke: !ref confirm, inputs: { token: !cel "steps.lee.result.token" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.afterChange.result", !cel "steps.afterReset.result", !cel "steps.afterSet.result"]
+      expected:
+        - { confirmed: false, reason: linkInvalid }
+        - { confirmed: false, reason: linkInvalid }
+        - { confirmed: false, reason: linkInvalid }
+---
+# Only a proven previous address is told, and no session ends.
+kind: Telo.Sequence
+metadata: { name: notices }
+steps:
+  - { name: mona, invoke: !ref Wired.seed, inputs: { identifier: mona@acme.example, password: a long password, name: Mona } }
+  - { name: proven, invoke: !ref updateUser, inputs: { subject: !cel "steps.mona.result.subject", emailVerifiedAt: !cel "clock.now" } }
+  - { name: session, invoke: !ref Wired.attempt, inputs: { identifier: mona@acme.example, password: a long password } }
+  - { name: request, invoke: !ref request, inputs: { subject: !cel "steps.mona.result.subject", email: mona.b@acme.example, currentPassword: a long password } }
+  - { name: link, invoke: !ref Wired.mailed, inputs: { to: mona.b@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: confirmed, invoke: !ref confirm, inputs: { token: !cel "steps.link.result.token" } }
+  - { name: notice, invoke: !ref Wired.mailed, inputs: { to: mona@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: sessions, invoke: !ref Wired.signedIn, inputs: { subject: !cel "steps.mona.result.subject" } }
+
+  # An address nobody proved, which may be a stranger's.
+  - { name: ned, invoke: !ref moving, inputs: { from: ned@acme.example, to: ned.b@acme.example } }
+  - { name: nedConfirmed, invoke: !ref confirm, inputs: { token: !cel "steps.ned.result.token" } }
+  # Mailed after that confirmation, so its notice would be in the box by now.
+  - { name: marker, invoke: !ref moving, inputs: { from: last, to: last@acme.example } }
+  - { name: unproven, invoke: { kind: Mail.CaptureRead, capture: !ref Wired.mailbox }, inputs: { to: ned@acme.example } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        notice: [!cel "steps.notice.result.count", !cel "steps.notice.result.subject", !cel "steps.notice.result.text"]
+        sessions: !cel "size(steps.sessions.result.ids)"
+        unproven: [!cel "steps.nedConfirmed.result", !cel "size(steps.unproven.result.messages)"]
+      expected:
+        notice: [1, Your address for desk.example was changed, "Your account at desk.example now signs in with another address, and no longer with this one. If you did not change it, somebody else may have your account: contact the people who run desk.example."]
+        sessions: 1
+        unproven: [{ confirmed: true }, 0]
+---
+# The owner sets a new password between the check of the old one and the reading of the user the link is bound to.
+kind: Telo.Sequence
+metadata: { name: ownerResets }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [subject], properties: { subject: { type: string } } }
+steps:
+  - { name: set, invoke: { kind: Identity.SetPassword, store: !ref Wired.users, hasher: !ref Wired.hasher }, inputs: { subject: !cel "inputs.subject", password: the owners password } }
+---
+kind: Accounts.Realm
+metadata: { name: overtaken }
+name: overtaken
+users: { kind: InterruptedStore.Users, users: !ref Wired.users, interruption: !ref ownerResets, method: getUser, call: 2 }
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget, minLength: 12 }
+email: { transport: !ref Wired.mailbox, linkBaseUrl: "https://desk.example" }
+---
+kind: Telo.Sequence
+metadata: { name: resetMidway }
+steps:
+  - { name: oz, invoke: !ref Wired.seed, inputs: { identifier: oz, password: the leaked password } }
+  - { name: asked, invoke: { kind: Accounts.RequestEmailChange, realm: !ref overtaken }, inputs: { subject: !cel "steps.oz.result.subject", email: thief@evil.example, currentPassword: the leaked password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.asked.result", expected: { accepted: false, reason: mismatch } }

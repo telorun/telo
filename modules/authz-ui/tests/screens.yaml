@@ -1,0 +1,50 @@
+kind: Telo.Application
+metadata:
+  name: AuthzUiScreens
+  version: 1.0.0
+  description: >-
+    The ready router offers adding a role only where its API has a role store,
+    and a person's roles are read for the issuer the screen names.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ./__fixtures__/role-desk/telo.yaml
+    ports: { http: 0 }
+targets:
+  - !ref desk
+steps:
+  - name: app
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/app" }
+  - name: stored
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/page?path=/roles" }
+  - name: fixed
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/page?path=/fixed" }
+  - name: own
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/page?path=/people/%7Bsubject%7D" }
+  - name: partner
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/page?path=/partners/%7Bsubject%7D" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.app.result.body.pages.map(p, p.path)"
+        adds:
+          - !cel "[json(steps.stored.result.body).contains('New role'), json(steps.stored.result.body).contains('/roles/-/new')]"
+          - !cel "[json(steps.fixed.result.body).contains('New role'), json(steps.fixed.result.body).contains('/fixed/-/new')]"
+        opens: !cel "[json(steps.stored.result.body).contains('/roles/{role}'), json(steps.fixed.result.body).contains('/fixed/{role}')]"
+        issuer: !cel "[json(steps.own.result.body).contains('login.partner.example'), json(steps.partner.result.body).contains('login.partner.example')]"
+      expected:
+        pages: ["/people/{subject}", "/partners/{subject}", "/named/{name}", /new-role, /roles, /roles/-/new, "/roles/{role}", /fixed, "/fixed/{role}"]
+        adds: [[true, true], [false, false]]
+        opens: [true, true]
+        issuer: [false, true]

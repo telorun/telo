@@ -1,0 +1,233 @@
+kind: Telo.Application
+metadata:
+  name: AccountsStaticRefusalsTest
+  version: 1.0.0
+  description: |
+    An operation over a realm without the part it needs, a first administrator whose role nobody
+    declares or whose policy has no store to write to, and two realms claiming one name on one
+    store or invitation store are refused by `telo check`. Where a library is handed the realm, policy or store,
+    each is refused at start instead. So is a password policy outside its bounds: at check where it is
+    written, at start where it is computed.
+imports: { Assert: ../../assert }
+targets:
+  - !ref setupAccepted
+  - !ref capabilityMissing
+  - !ref capabilityMissingAtStart
+  - !ref invitationsMissingAtStart
+  - !ref setupMissingAtStart
+  - !ref statusSetupMissingAtStart
+  - !ref setupTokenMissing
+  - !ref setupTokenNullable
+  - !ref setupTokenNullAtStart
+  - !ref setupRoleTypo
+  - !ref setupRoleTypoAtStart
+  - !ref setupRoleStored
+  - !ref setupRoleStoredAtStart
+  - !ref setupStoreMissing
+  - !ref setupStoreMissingAtStart
+  - !ref nameDuplicate
+  - !ref nameDuplicateAtStart
+  - !ref invitationNameDuplicate
+  - !ref invitationNameDuplicateAtStart
+  - !ref passwordTooShort
+  - !ref passwordTooLong
+  - !ref passwordClassUnknown
+  - !ref passwordClassRepeated
+  - !ref passwordLengthComputedShort
+  - !ref passwordLengthComputedLong
+  - !ref passwordClassComputedUnknown
+---
+kind: Assert.Manifest
+metadata: { name: setupAccepted }
+source: ./__fixtures__/refusals/setup-accepted.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: capabilityMissing }
+source: ./__fixtures__/refusals/capability-missing.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.SignUp needs `signUp` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.RequestSignUp needs `signUp` and `email` on the realm 'bare', which has neither. Write both blocks." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.CompleteSignUp needs `signUp` on the realm 'mailing', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.AcceptInvitation needs `administration` on the realm 'inviting', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.RequestPasswordReset needs `email` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.ResetPassword needs `email` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.RequestEmailChange needs `email` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.ConfirmEmail needs `email` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.SendInvitation needs `administration` and `email.invitations` on the realm 'bare', which has neither. Write both blocks." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.ListInvitations needs `administration` and `email.invitations` on the realm 'bare', which has neither. Write both blocks." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.RevokeInvitation needs `administration` on the realm 'inviting', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.CreateUser needs `administration` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.UpdateUser needs `administration` on the realm 'mailing', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.SetUserPassword needs `administration` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.DeleteUser needs `administration` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.EndUserSessions needs `administration` on the realm 'bare', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.CreateFirstAdministrator needs `administration.setup` on the realm 'mailing', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.GetSetupStatus needs `administration.setup` on the realm 'mailing', which has none. Write the block." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.SendInvitation needs `email.invitations` on the realm 'administered', which has none. Write the block, or create the user with Accounts.CreateUser." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.ListInvitations needs `email.invitations` on the realm 'administered', which has none. Write the block." }
+---
+kind: Assert.Manifest
+metadata: { name: capabilityMissingAtStart }
+source: ./__fixtures__/refusals/borrowed-realm-app.yaml
+expect:
+  errors: []
+  runFails: "Accounts.RequestPasswordReset 'requestReset' needs `email` on the realm 'realm', which has none. [ERR_ACCOUNTS_CAPABILITY_MISSING]"
+---
+kind: Assert.Manifest
+metadata: { name: invitationsMissingAtStart }
+source: ./__fixtures__/refusals/borrowed-realm-no-invitations.yaml
+expect:
+  errors: []
+  runFails: "Accounts.ListInvitations 'pending' needs `email.invitations` on the realm 'realm', which has none. [ERR_ACCOUNTS_CAPABILITY_MISSING]"
+---
+kind: Assert.Manifest
+metadata: { name: setupMissingAtStart }
+source: ./__fixtures__/refusals/borrowed-realm-no-setup.yaml
+expect:
+  errors: []
+  runFails: "Accounts.CreateFirstAdministrator 'firstAdministrator' needs `administration.setup` on the realm 'realm', which has none. [ERR_ACCOUNTS_CAPABILITY_MISSING]"
+---
+kind: Assert.Manifest
+metadata: { name: statusSetupMissingAtStart }
+source: ./__fixtures__/refusals/borrowed-realm-status-no-setup.yaml
+expect:
+  errors: []
+  runFails: "Accounts.GetSetupStatus 'setupStatus' needs `administration.setup` on the realm 'realm', which has none. [ERR_ACCOUNTS_CAPABILITY_MISSING]"
+---
+# A boot step that leaves the token out stops the start.
+kind: Assert.Manifest
+metadata: { name: setupTokenMissing }
+source: ./__fixtures__/refusals/setup-token-missing.yaml
+expect:
+  errors: []
+  runFails: "Accounts.CreateFirstAdministrator: /token is required, because the realm 'realm' has `administration.setup.firstRun.token`."
+---
+# A secret that may be unset is not a token: written unguarded it is refused, never read as "ask for none".
+kind: Assert.Manifest
+metadata: { name: setupTokenNullable }
+source: ./__fixtures__/refusals/setup-token-nullable.yaml
+expect:
+  errors:
+    - { code: CEL_TYPE_ERROR, message: "CEL at 'administration.setup.firstRun.token' reads 'secrets.setupToken', which may be null" }
+  runFails: "CEL at 'administration.setup.firstRun.token' reads 'secrets.setupToken', which may be null"
+---
+# A null the check cannot see coming stops the start.
+kind: Assert.Manifest
+metadata: { name: setupTokenNullAtStart }
+source: ./__fixtures__/refusals/setup-token-null.yaml
+expect:
+  errors: []
+  runFails: "administration.setup.firstRun.token must be a string, but the expression produced null."
+---
+kind: Assert.Manifest
+metadata: { name: setupRoleTypo }
+source: ./__fixtures__/refusals/setup-role-typo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "`administration.setup.role` names 'admin', which the manifest does not declare. Declared: administrator" }
+---
+kind: Assert.Manifest
+metadata: { name: setupRoleTypoAtStart }
+source: ./__fixtures__/refusals/borrowed-policy-role-typo.yaml
+expect:
+  errors: []
+  runFails: "`administration.setup.role` names 'admin', which the manifest does not declare. Declared: administrator [ERR_ACCOUNTS_SETUP_ROLE_UNKNOWN]"
+---
+kind: Assert.Manifest
+metadata: { name: setupRoleStored }
+source: ./__fixtures__/refusals/setup-role-stored.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "`administration.setup.role` names 'admin', which the manifest does not declare. The policy's `roles` declare no role: add an Authz.DeclaredRoles with 'admin'. A role kept in a store does not count." }
+---
+kind: Assert.Manifest
+metadata: { name: setupRoleStoredAtStart }
+source: ./__fixtures__/refusals/borrowed-policy-role-stored.yaml
+expect:
+  errors: []
+  runFails: "The policy's `roles` declare no role: add an Authz.DeclaredRoles with 'admin'. A role kept in a store does not count. [ERR_ACCOUNTS_SETUP_ROLE_UNKNOWN]"
+---
+kind: Assert.Manifest
+metadata: { name: setupStoreMissing }
+source: ./__fixtures__/refusals/setup-store-missing.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "`administration.setup` needs an assignment store in the `assignments` of its policy, to write the first assignment to." }
+---
+kind: Assert.Manifest
+metadata: { name: setupStoreMissingAtStart }
+source: ./__fixtures__/refusals/borrowed-policy-no-store.yaml
+expect:
+  errors: []
+  runFails: "`administration.setup` needs an assignment store in the `assignments` of its policy, to write the first assignment to. [ERR_ACCOUNTS_SETUP_STORE_MISSING]"
+---
+kind: Assert.Manifest
+metadata: { name: nameDuplicate }
+source: ./__fixtures__/refusals/name-duplicate.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.Realm/staff: claims a name another realm on this store already claims." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.Realm/customers: claims a name another realm on this store already claims." }
+---
+kind: Assert.Manifest
+metadata: { name: nameDuplicateAtStart }
+source: ./__fixtures__/refusals/borrowed-store-name-duplicate.yaml
+expect: { errors: [], runFails: ERR_ONE_TIME_NAME_DUPLICATE }
+---
+kind: Assert.Manifest
+metadata: { name: invitationNameDuplicate }
+source: ./__fixtures__/refusals/invitation-name-duplicate.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.Realm/staff: claims a name another realm on this invitation store already claims." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Accounts.Realm/customers: claims a name another realm on this invitation store already claims." }
+---
+kind: Assert.Manifest
+metadata: { name: invitationNameDuplicateAtStart }
+source: ./__fixtures__/refusals/borrowed-invitation-store-name-duplicate.yaml
+expect: { errors: [], runFails: ERR_ACCOUNTS_REALM_NAME_DUPLICATE }
+---
+kind: Assert.Manifest
+metadata: { name: passwordTooShort }
+source: ./__fixtures__/refusals/password-too-short.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/passwords/minLength must be >= 8" }
+---
+kind: Assert.Manifest
+metadata: { name: passwordTooLong }
+source: ./__fixtures__/refusals/password-too-long.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/passwords/minLength must be <= 64" }
+---
+kind: Assert.Manifest
+metadata: { name: passwordClassUnknown }
+source: ./__fixtures__/refusals/password-class-unknown.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/passwords/requiredCharacters/0 must be equal to one of the allowed values" }
+---
+kind: Assert.Manifest
+metadata: { name: passwordClassRepeated }
+source: ./__fixtures__/refusals/password-class-repeated.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/passwords/requiredCharacters must NOT have duplicate items" }
+---
+kind: Assert.Manifest
+metadata: { name: passwordLengthComputedShort }
+source: ./__fixtures__/refusals/password-length-computed-short.yaml
+expect: { errors: [], runFails: "passwords.minLength must be >= 8 — the expression produced the number 4." }
+---
+kind: Assert.Manifest
+metadata: { name: passwordLengthComputedLong }
+source: ./__fixtures__/refusals/password-length-computed-long.yaml
+expect: { errors: [], runFails: "passwords.minLength must be <= 64 — the expression produced the number 65." }
+---
+kind: Assert.Manifest
+metadata: { name: passwordClassComputedUnknown }
+source: ./__fixtures__/refusals/password-class-computed-unknown.yaml
+expect: { errors: [], runFails: "passwords.requiredCharacters /0 must be equal to one of the allowed values" }

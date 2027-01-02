@@ -1,0 +1,266 @@
+# The application with everything wired, its mail captured and readable at `/test/mail`.
+kind: Telo.Application
+metadata: { name: BrowserNotes, version: 1.0.0 }
+lang: en
+imports:
+  Accounts: ../../../accounts
+  AccountsUi: ../../../accounts-ui
+  AuthzUi: ../../../authz-ui
+  Users: ../../../identity-sqlite
+  Roles: ../../../authz-sqlite
+  Authz: ../../../authz
+  Session: ../../../session
+  RateLimit: ../../../rate-limit
+  Crypto: ../../../crypto
+  Mail: ../../../mail
+  CacheMemory: ../../../cache-memory
+  KvStoreSql: ../../../kv-store-sql
+  SQLite: ../../../sqlite
+  Http: ../../../http-server
+  HttpDispatch: ../../../http-dispatch
+  Ui: ../../../ui
+  UiReact: ../../../ui-react
+variables:
+  requiredCharacters: { env: PASSWORD_REQUIRED_CHARACTERS, type: array, items: { type: string, enum: [letter, uppercase, lowercase, digit, symbol] }, default: [] }
+secrets: { setupToken: { env: SETUP_TOKEN, type: string, minLength: 16 } }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+needs: { site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } } }
+targets: [!ref schema, !ref server]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Users.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: Users.InvitationTable
+metadata: { name: invitationTable }
+table: invitations
+---
+kind: Roles.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Roles.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref userTable, !ref invitationTable, !ref assignmentTable, !ref roleTable]
+---
+kind: KvStoreSql.Store
+metadata: { name: records }
+connection: !ref db
+table: account_records
+---
+# One instance; several replicas share a CacheRedis.Store, or each allows the whole budget.
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 1800s
+absoluteLifetime: 43200s
+persistent: { idleTimeout: 14d, absoluteLifetime: 60d }
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: sessionCookie }
+name: session
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: notes
+users: { kind: Users.UserStore, connection: !ref db, schema: !ref schema, table: !ref userTable }
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: !ref counters, limit: 10, window: 15m }
+  minLength: 12
+  requiredCharacters: !cel "variables.requiredCharacters"
+email:
+  transport: !ref mailbox
+  linkBaseUrl: !cel "trimSuffix(string(needs.site.url), '/') + '/sign-in'"
+  invitations:
+    store: { kind: Users.InvitationStore, connection: !ref db, schema: !ref schema, table: !ref invitationTable }
+    expiresIn: 7d
+  linkExpiresIn: 30m
+  composer:
+    kind: Telo.Value
+    inputType: !ref Accounts.MailRequest
+    outputType: !ref Mail.Message
+    value: !cel >-
+      {'to': inputs.to,
+       'subject': inputs.purpose == 'invitation' ? 'You are invited to Notes' : inputs.purpose == 'emailChanged' ? 'Your address was changed' : 'Your Notes account',
+       'text': inputs.purpose == 'emailChanged' ? 'Your Notes account now signs in with another address. If you did not change it, contact us.' : 'Open this link to continue: ' + inputs.link}
+signUp: { admit: !cel "email != null && email.endsWith('@acme.example')" }
+administration:
+  policy: !ref policy
+  setup: { role: administrator, firstRun: { token: !cel "secrets.setupToken" } }
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions: { users.read: {}, users.manage: {}, roles.read: {}, roles.manage: {}, roles.assign: {} }
+---
+kind: Roles.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref schema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Roles.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref permissions
+roles:
+  - kind: Authz.DeclaredRoles
+    roles: { administrator: { permissions: [users.read, users.manage, roles.read, roles.manage, roles.assign] } }
+  - !ref roles
+assignments: [!ref assignments]
+---
+kind: Mail.Capture
+metadata: { name: mailbox }
+---
+# The secret at the end of the newest mail to an address, as its reader would follow it.
+kind: Http.Api
+metadata: { name: mailApi }
+routes:
+  - request:
+      method: GET
+      path: /mail
+      schema: { query: { type: object, required: [to], properties: { to: { type: string } } } }
+    handler: { kind: Mail.CaptureRead, capture: !ref mailbox }
+    inputs: { to: !cel "request.query.to" }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              count: !cel "size(result.messages)"
+              token: !cel >-
+                size(result.messages) == 0 ? ''
+                  : regexExtract(result.messages[size(result.messages) - 1].?text.orValue(''), '[A-Za-z0-9_-]{43}')
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref sessionCookie
+budget: { kind: RateLimit.Budget, store: !ref counters, limit: 30, window: 10m }
+returnTo: /
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: userApi }
+realm: !ref realm
+---
+kind: AuthzUi.Api
+metadata: { name: roleApi }
+policy: !ref policy
+roles: !ref roles
+assignments: !ref assignments
+---
+kind: AccountsUi.SignInPages
+metadata: { name: signInPages }
+api: !ref accountApi
+basePath: /api/account
+---
+kind: AccountsUi.AccountPages
+metadata: { name: accountPages }
+api: !ref accountApi
+basePath: /api/account
+---
+kind: AccountsUi.UserManager
+metadata: { name: userManager }
+api: !ref userApi
+basePath: /api/users
+roles: { api: !ref roleApi, basePath: /api/roles }
+---
+kind: AccountsUi.InvitationManager
+metadata: { name: invitationManager }
+api: !ref userApi
+basePath: /api/users
+---
+kind: AuthzUi.RoleManager
+metadata: { name: roleManager }
+api: !ref roleApi
+basePath: /api/roles
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Notes
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      # Who is signed in decides the links; an administrator also sees the administration.
+      - kind: Ui.QueryView
+        query:
+          kind: Ui.Query
+          url: /api/account/session
+          model: !ref AccountsUi.CurrentSession
+        content:
+          - kind: Ui.Link
+            text: Sign in
+            to: { kind: Ui.Navigate, href: { path: !ref signInPages } }
+            visible: !cel "data.user == null"
+          - kind: Ui.Link
+            text: Your account
+            to: { kind: Ui.Navigate, href: { path: !ref accountPages } }
+            visible: !cel "data.user != null"
+          - kind: Ui.Link
+            text: Users
+            to: { kind: Ui.Navigate, href: { path: !ref userManager } }
+            visible: !cel "'users.read' in data.permissions"
+          - kind: Ui.Link
+            text: Invitations
+            to: { kind: Ui.Navigate, href: { path: !ref invitationManager } }
+            visible: !cel "'users.read' in data.permissions"
+          - kind: Ui.Link
+            text: Roles
+            to: { kind: Ui.Navigate, href: { path: !ref roleManager } }
+            visible: !cel "'roles.read' in data.permissions"
+  pages:
+    - { kind: Ui.Page, path: /, title: Notes, children: [{ kind: Ui.Text, text: Notes, style: title }] }
+  mounts:
+    - { path: /sign-in, router: !ref signInPages }
+    - { path: /account, router: !ref accountPages }
+    - { path: /admin/users, router: !ref userManager }
+    - { path: /admin/invitations, router: !ref invitationManager }
+    - { path: /admin/roles, router: !ref roleManager }
+---
+kind: Session.Verifier
+metadata: { name: sessionVerifier }
+sessions: !ref sessions
+---
+kind: Http.FromCookie
+metadata: { name: fromSessionCookie }
+cookie: !ref sessionCookie
+scheme: Session
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+trustProxy: 1
+mounts:
+  - { path: /api/account, mount: !ref accountApi, authentication: { anonymous: allow } }
+  - path: /api/users
+    mount: !ref userApi
+    authentication: { verifiers: [{ verifier: !ref sessionVerifier, from: !ref fromSessionCookie }] }
+  - path: /api/roles
+    mount: !ref roleApi
+    authentication: { verifiers: [{ verifier: !ref sessionVerifier, from: !ref fromSessionCookie }] }
+  - { path: /test, mount: !ref mailApi, authentication: { anonymous: allow } }
+  - { path: /, mount: !ref app, authentication: { anonymous: allow } }

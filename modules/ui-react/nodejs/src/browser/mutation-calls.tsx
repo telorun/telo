@@ -6,12 +6,13 @@ import { failingRule } from "./enablement.js";
 import { extendRoots, metaOf, type Roots } from "./scope.js";
 import type { KeptState } from "./form-state.js";
 import { useDestinationContext } from "./destination.js";
+import { useEnterSubmit } from "./enter-submit.js";
 import { useHost } from "./host.js";
 import { MutationRunnerContext, type MutationCallSpec, type Outcome } from "./mutation-call.js";
 import { Node } from "./nodes.js";
 import { RowMenu, type RowMenuEntry } from "./row-menu.js";
 import { useParsedSubmit, useRecordEntry } from "./record-entry.js";
-import { Fields, refusalOf } from "./record-fields.js";
+import { Fields, holdsAutofill, refusalOf } from "./record-fields.js";
 import { RendererContext, RootsContext } from "./renderer-context.js";
 import { Reasoned, unavailable } from "./reasoned.js";
 import { Confirmation } from "./surface.js";
@@ -428,6 +429,8 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
 
   // A parsed-text field's typed text is read before the prompt is checked and sent.
   const send = useParsedSubmit(entered.shown, entered.values, () => void submit());
+  // Enter in a box does what the dialog's button, which stands outside the form, does.
+  const enter = useEnterSubmit(send);
 
   return (
     <StepContext.Provider value={shown}>
@@ -444,14 +447,15 @@ function PressDialog({ entry, busy, failure, onSend, onClose }: PressDialogProps
         <form
           data-telo-part="form"
           data-size={shown ?? undefined}
-          autoComplete="off"
+          autoComplete={holdsAutofill(entered.shown) ? undefined : "off"}
           noValidate
+          onKeyDownCapture={enter.onKeyDownCapture}
           onSubmit={(event) => {
             event.preventDefault();
             send();
           }}
         >
-          <Fields id={id} schema={entered.schema} fields={entered.shown} groups={entered.groups} values={entered.values} roots={entered.roots} errors={entered.errors} onChange={entered.change} />
+          <Fields id={id} schema={entered.schema} fields={entered.shown} groups={entered.groups} values={entered.values} roots={entered.roots} errors={entered.errors} onChange={entered.change} onCommit={enter.committed} />
           {entered.formError && (
             <div data-telo-part="form-error" role="alert">
               {entered.formError}

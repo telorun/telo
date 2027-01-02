@@ -25,14 +25,15 @@ const options = (value: unknown, resource: FieldResource, ctx: ResourceContext):
     .resolveRef(value, isOptionSource, () => `'options' of Ui field '${resource.metadata.name}'`, "Ui.OptionSource")
     .provide();
 
-type InputResource = FieldResource & { control?: Control | null; allowBlank?: boolean | null };
+type InputResource = FieldResource & { control?: Control | null; allowBlank?: boolean | null; autocomplete?: string | null };
 
 export const InputFieldController = fieldController<InputResource>(async (resource, property) => {
   const control = resource.control ?? "auto";
   const allowBlank = resource.allowBlank === true;
   const problems = controlFits(control, property, null) ? [] : [controlProblem(control, resource.property)];
   if (allowBlank && (control !== "auto" || !takesBlank(property))) problems.push(blankProblem(resource.property));
-  return { problems, spec: { ...baseSpec("input", resource, property), control, allowBlank } };
+  const autofill = resource.autocomplete != null ? { autocomplete: resource.autocomplete } : {};
+  return { problems, spec: { ...baseSpec("input", resource, property), control, allowBlank, ...autofill } };
 });
 
 export const ChoiceFieldController = fieldController<FieldResource & { options: unknown; control?: Control | null }>(

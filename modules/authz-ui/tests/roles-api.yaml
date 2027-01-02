@@ -1,0 +1,507 @@
+kind: Telo.Application
+metadata:
+  name: AuthzUiRolesApi
+  version: 1.0.0
+  description: >-
+    The role API lists declared and stored roles a shadowed one once, bounds every
+    change by what the caller holds, drops a retired permission on save, answers
+    each refusal with its text, writes nothing without a role store or a
+    verifier, and tells each caller the permissions they hold.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: HttpClient.Request
+metadata: { name: request }
+throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ./__fixtures__/role-desk/telo.yaml
+    ports: { http: 0 }
+targets:
+  - !ref desk
+steps:
+  - name: listed
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      headers: { x-forwarded-user: ada }
+  - name: declaredEmpty
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/empty"
+      headers: { x-forwarded-user: ada }
+  - name: permissions
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/permissions"
+      headers: { x-forwarded-user: ada }
+  - name: permissionsByDescription
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/permissions?search=READ%20N"
+      headers: { x-forwarded-user: ada }
+  - name: permissionsUnmatched
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/permissions?search=nothing"
+      headers: { x-forwarded-user: ada }
+  - name: legacy
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/legacy"
+      headers: { x-forwarded-user: ada }
+  - name: storedBefore
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/stored/legacy"
+      headers: { x-forwarded-user: ada }
+  - name: legacyRefused
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/legacy"
+      method: PATCH
+      headers: { x-forwarded-user: carol }
+      body: {}
+  - name: legacySaved
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/legacy"
+      method: PATCH
+      headers: { x-forwarded-user: ada }
+      body: { description: Writes notes }
+  - name: storedAfter
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/stored/legacy"
+      headers: { x-forwarded-user: ada }
+  - name: cleared
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/legacy"
+      method: PATCH
+      headers: { x-forwarded-user: ada }
+      body: { description: null, permissions: null }
+  - name: created
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: support, description: Helps people sign in, permissions: [notes.read] }
+  - name: createdAgain
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: support }
+  - name: createdBeyond
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: carol }
+      body: { name: writers, permissions: [notes.write] }
+  - name: createdUnknown
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: ghosts, permissions: [notes.old] }
+  - name: createdBadName
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: two words }
+  - name: polish
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles?lang=pl"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: support }
+  - name: assignable
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignable?search=SIGN"
+      headers: { x-forwarded-user: ada }
+  - name: assignableForCarol
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignable?limit=25"
+      headers: { x-forwarded-user: carol }
+  - name: carolMayNotAssign
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignable"
+      headers: { x-forwarded-user: mallory }
+  - name: assigned
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { subject: bob, role: support }
+  - name: assignedPartner
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { issuer: https://login.partner.example, subject: bob, role: empty }
+  - name: assignedUnknown
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { subject: bob, role: nothing }
+  - name: own
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments?subject=bob"
+      headers: { x-forwarded-user: ada }
+  - name: partner
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments?subject=bob&issuer=https%3A%2F%2Flogin.partner.example"
+      headers: { x-forwarded-user: ada }
+  - name: everyone
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments"
+      headers: { x-forwarded-user: ada }
+  - name: badCursor
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments?cursor=nonsense"
+      headers: { x-forwarded-user: ada }
+  - name: unassigned
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments?subject=bob&role=support"
+      method: DELETE
+      headers: { x-forwarded-user: ada }
+  - name: ownAfter
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments?subject=bob"
+      headers: { x-forwarded-user: ada }
+  - name: deleted
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/support"
+      method: DELETE
+      headers: { x-forwarded-user: ada }
+  - name: deletedAgain
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/support"
+      method: DELETE
+      headers: { x-forwarded-user: ada }
+  - name: gone
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/support"
+      headers: { x-forwarded-user: ada }
+  - name: goneSaved
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/support"
+      method: PATCH
+      headers: { x-forwarded-user: ada }
+      body: { description: Too late }
+  - name: declaredSaved
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/administrator"
+      method: PATCH
+      headers: { x-forwarded-user: ada }
+      body: { description: Mine }
+  - name: anonymous
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+  - name: unverified
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/open"
+      headers: { x-forwarded-user: ada }
+  - name: unverifiedChoices
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/open/-/assignable"
+      headers: { x-forwarded-user: ada }
+  - name: fixedList
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/fixed/role01"
+      headers: { x-forwarded-user: ada }
+  - name: fixedCreate
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/fixed"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: nope }
+  - name: fixedPatch
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/fixed/role01"
+      method: PATCH
+      headers: { x-forwarded-user: ada }
+      body: {}
+  - name: fixedDelete
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/fixed/role01"
+      method: DELETE
+      headers: { x-forwarded-user: ada }
+  - name: down
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/broken"
+      headers: { x-forwarded-user: ada }
+  - name: downCreate
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/broken"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: nope }
+  - name: declaredName
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: manager }
+  - name: declaredNameStoreFirst
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/first"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: administrator }
+  - name: managerRow
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/stored/rows/manager"
+      headers: { x-forwarded-user: ada }
+  - name: administratorRow
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/stored/rows/administrator"
+      headers: { x-forwarded-user: ada }
+  - name: longCreated
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr }
+  - name: longRead
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+      headers: { x-forwarded-user: ada }
+  - name: longChanged
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+      method: PATCH
+      headers: { x-forwarded-user: ada }
+      body: { description: Long }
+  - name: longDeleted
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+      method: DELETE
+      headers: { x-forwarded-user: ada }
+  - name: tooLongChange
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+      method: PATCH
+      headers: { x-forwarded-user: ada }
+      body: { description: Long }
+  - name: spacedDelete
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/two%20words"
+      method: DELETE
+      headers: { x-forwarded-user: ada }
+  - name: verifyRoles
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        total: !cel "[steps.listed.result.body.total, int(size(steps.listed.result.body.rows)), steps.listed.result.body.next == null]"
+        first: !cel "steps.listed.result.body.rows[0]"
+        shadowed: !cel "steps.listed.result.body.rows.filter(r, r.name == 'empty')"
+        stored: !cel "steps.listed.result.body.rows.filter(r, r.name == 'role01')"
+        declaredEmpty: !cel "steps.declaredEmpty.result.body"
+        permissions: !cel "steps.permissions.result.body"
+        narrowed: !cel "[steps.permissionsByDescription.result.body.choices, steps.permissionsUnmatched.result.body.choices]"
+      expected:
+        total: [29, 29, true]
+        first: { name: administrator, description: null, permissions: [roles.read, roles.manage, roles.assign, notes.write, notes.read], editable: false }
+        shadowed: [{ name: empty, description: Grants nothing, permissions: [], editable: false }]
+        stored: [{ name: role01, description: null, permissions: [], editable: true }]
+        declaredEmpty: { name: empty, description: Grants nothing, permissions: [], editable: false }
+        permissions:
+          choices: [{ name: roles.read, description: null }, { name: roles.manage, description: null }, { name: roles.assign, description: null }, { name: notes.write, description: null }, { name: notes.read, description: Read notes }]
+          next: null
+        narrowed: [[{ name: notes.read, description: Read notes }], []]
+  - name: verifyRetired
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        shown: !cel "steps.legacy.result.body.permissions"
+        refused: !cel "[steps.legacyRefused.result.status, steps.legacyRefused.result.body]"
+        saved: !cel "[steps.legacySaved.result.status, steps.legacySaved.result.body]"
+        stored: !cel "[steps.storedBefore.result.body.permissions, steps.storedAfter.result.body.permissions]"
+        cleared: !cel "steps.cleared.result.body"
+      expected:
+        shown: [notes.write]
+        refused:
+          - 403
+          - { type: about:blank, title: Forbidden, status: 403, detail: This change grants or takes away permissions you do not hold., code: ERR_AUTHZ_PERMISSION_NOT_HELD, data: { permissions: [notes.write] } }
+        saved: [200, { name: legacy, description: Writes notes, permissions: [notes.write], editable: true }]
+        stored: [[notes.old, notes.write], [notes.write]]
+        cleared: { name: legacy, description: null, permissions: [], editable: true }
+  - name: verifyWrites
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "[steps.created.result.status, steps.created.result.body]"
+        again: !cel "[steps.createdAgain.result.status, steps.createdAgain.result.body]"
+        beyond: !cel "[steps.createdBeyond.result.status, steps.createdBeyond.result.body.data]"
+        unknown: !cel "[steps.createdUnknown.result.status, steps.createdUnknown.result.body.detail, steps.createdUnknown.result.body.data]"
+        badName: !cel "[steps.createdBadName.result.status, steps.createdBadName.result.body.data.issues[0].pointer]"
+        polish: !cel "steps.polish.result.body.detail"
+        deleted: !cel "[steps.deleted.result.status, steps.deletedAgain.result.status, steps.gone.result.status, steps.goneSaved.result.status, steps.declaredSaved.result.status]"
+        gone: !cel "steps.deletedAgain.result.body.detail"
+      expected:
+        created: [201, { name: support, description: Helps people sign in, permissions: [notes.read], editable: true }]
+        again:
+          - 409
+          - { type: about:blank, title: Conflict, status: 409, detail: A role with this name already exists., code: ERR_AUTHZ_ROLE_EXISTS }
+        beyond: [403, { permissions: [notes.write] }]
+        unknown: [400, A permission chosen here no longer exists. Reload the page and try again., { permissions: [notes.old] }]
+        badName: [400, /body/name]
+        polish: Rola o tej nazwie już istnieje.
+        deleted: [204, 404, 404, 404, 404]
+        gone: This role no longer exists.
+  - name: verifyAssignments
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        assignable: !cel "steps.assignable.result.body"
+        carol: !cel "steps.assignableForCarol.result.body.choices.map(c, c.name).filter(n, n in ['administrator', 'empty', 'manager', 'legacy', 'support'])"
+        mallory: !cel "steps.carolMayNotAssign.result.status"
+        assigned: !cel "[steps.assigned.result.body, steps.assignedPartner.result.body]"
+        unknown: !cel "[steps.assignedUnknown.result.status, steps.assignedUnknown.result.body.detail]"
+        own: !cel "steps.own.result.body.assignments.map(a, {'issuer': a.issuer, 'subject': a.subject, 'role': a.role, 'createdBy': a.createdBy})"
+        partner: !cel "steps.partner.result.body.assignments.map(a, a.role)"
+        everyone: !cel "int(size(steps.everyone.result.body.assignments))"
+        badCursor: !cel "[steps.badCursor.result.status, steps.badCursor.result.body.code]"
+        unassigned: !cel "steps.unassigned.result.body"
+        ownAfter: !cel "steps.ownAfter.result.body"
+      expected:
+        assignable: { choices: [{ name: support, description: Helps people sign in }], next: null }
+        carol: [empty, manager, legacy]
+        mallory: 403
+        assigned: [{ assigned: true }, { assigned: true }]
+        unknown: [404, This role no longer exists.]
+        own: [{ issuer: null, subject: bob, role: support, createdBy: { issuer: null, subject: ada } }]
+        partner: [empty]
+        everyone: 2
+        badCursor: [400, ERR_AUTHZ_CURSOR_INVALID]
+        unassigned: { unassigned: true }
+        ownAfter: { assignments: [], next: null }
+  - name: verifyRefusedCallers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        anonymous: !cel "steps.anonymous.result.status"
+        unverified: !cel "[steps.unverified.result.status, has(steps.unverified.result.body.rows), steps.unverifiedChoices.result.status]"
+        fixed: !cel "[steps.fixedList.result.body.editable, steps.fixedCreate.result.status, steps.fixedPatch.result.status, steps.fixedDelete.result.status]"
+        down: !cel "[steps.down.result.status, steps.down.result.body.detail, steps.downCreate.result.status]"
+      expected:
+        anonymous: 401
+        unverified: [403, false, 403]
+        fixed: [false, 404, 404, 404]
+        down: [503, This is not possible right now. Try again later., 503]
+  - name: verifyNames
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        declared: !cel "[steps.declaredName.result.status, steps.declaredName.result.body.code, steps.managerRow.result.status]"
+        storeFirst: !cel "[steps.declaredNameStoreFirst.result.status, steps.declaredNameStoreFirst.result.body.code, steps.administratorRow.result.status]"
+        long: !cel "[steps.longCreated.result.status, steps.longRead.result.status, steps.longChanged.result.body.description, steps.longDeleted.result.status]"
+        impossible: !cel "[steps.tooLongChange.result.status, steps.tooLongChange.result.body.code, steps.spacedDelete.result.status, steps.spacedDelete.result.body.code]"
+      expected:
+        declared: [409, ERR_AUTHZ_ROLE_EXISTS, 404]
+        storeFirst: [409, ERR_AUTHZ_ROLE_EXISTS, 404]
+        long: [201, 200, Long, 204]
+        impossible: [400, ERR_INPUT_INVALID, 400, ERR_INPUT_INVALID]
+  - name: readerCreated
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { name: reader, permissions: [roles.read] }
+  - name: readerAssigned
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/assignments"
+      method: POST
+      headers: { x-forwarded-user: ada }
+      body: { subject: rita, role: reader }
+  - name: heldByAda
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/effective-permissions"
+      headers: { x-forwarded-user: ada }
+  - name: heldByRita
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/effective-permissions"
+      headers: { x-forwarded-user: rita }
+  - name: heldByMallory
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/effective-permissions"
+      headers: { x-forwarded-user: mallory }
+  - name: heldAnonymously
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/roles/-/effective-permissions"
+  - name: heldUnverified
+    invoke: !ref request
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/open/-/effective-permissions"
+      headers: { x-forwarded-user: ada }
+  - name: verifyEffectivePermissions
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ada: !cel "[steps.heldByAda.result.status, steps.heldByAda.result.body]"
+        rita: !cel "[steps.heldByRita.result.status, steps.heldByRita.result.body]"
+        mallory: !cel "[steps.heldByMallory.result.status, steps.heldByMallory.result.body]"
+        anonymous: !cel "steps.heldAnonymously.result.status"
+        unverified: !cel "[steps.heldUnverified.result.status, steps.heldUnverified.result.body]"
+      expected:
+        ada: [200, { permissions: [notes.read, notes.write, roles.assign, roles.manage, roles.read] }]
+        rita: [200, { permissions: [roles.read] }]
+        mallory: [200, { permissions: [] }]
+        anonymous: 401
+        unverified: [200, { permissions: [] }]

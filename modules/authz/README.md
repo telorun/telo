@@ -8,8 +8,9 @@ Authorization policies implementing `Auth.Policy`.
 | `Authz.Permissions` | The closed vocabulary of permissions. See [permissions](./docs/permissions.md). |
 | `Authz.DeclaredRoles` / `Authz.RoleLookup` | Roles written in the manifest, and the contract any role lookup meets. See [roles](./docs/roles.md). |
 | `Authz.RoleStore` | Roles kept in a database, created, read, listed, changed and deleted at run time by `CreateRole`, `GetRole`, `ListRoles`, `UpdateRole` and `DeleteRole`, bounded by what the administrator holds. See [roles](./docs/roles.md). |
+| `Authz.ListAssignableRoles` | The roles, declared and stored, that a caller may assign under a policy. See [roles](./docs/roles.md#listing-what-a-caller-may-assign). |
 | `Authz.DeclaredAssignments` / `Authz.AssignmentLookup` | Role assignments keyed by issuer and subject, and the contract any assignment lookup meets. See [assignments](./docs/assignments.md). |
-| `Authz.AssignmentStore` | Assignments kept in a database, granted, revoked and listed at run time by `Assign`, `Unassign` and `ListAssignments`. See [assignments](./docs/assignments.md). |
+| `Authz.AssignmentStore` | Assignments kept in a database, granted, revoked and listed at run time by `Assign`, `Unassign` and `ListAssignments`; granting and revoking are bounded by what the administrator holds. See [assignments](./docs/assignments.md). |
 | `Authz.RbacPolicy` | Allows an action the caller's assigned roles grant; a mistyped permission fails `telo check`. See [RBAC policy](./docs/rbac-policy.md). |
 | `Authz.Authorize` | Asks a policy from inside a handler; a denial throws `ERR_AUTHZ_DENIED`. See [Authorize](./docs/authorize.md). |
 | `Authz.GetEffectivePermissions` | The roles and permissions a caller holds. See [effective permissions](./docs/effective-permissions.md). |

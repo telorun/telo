@@ -1,0 +1,109 @@
+# accounts-ui's texts in Chinese.
+kind: Telo.TextTranslations
+metadata: { name: chineseTranslations }
+lang: zh
+texts:
+  - { text: "Name or email", translation: "用户名或邮箱" }
+  - { text: "Password", translation: "密码" }
+  - { text: "Remember me", translation: "记住我" }
+  - { text: "Username", translation: "用户名" }
+  - { text: "Email", translation: "邮箱" }
+  - { text: "Name", translation: "姓名" }
+  - { text: "New password", translation: "新密码" }
+  - { text: "Setup token", translation: "初始化令牌" }
+  - { text: "Current password", translation: "当前密码" }
+  - { text: "Signed in", translation: "登录时间" }
+  - { text: "Last used", translation: "上次使用" }
+  - { text: "Device", translation: "设备" }
+  - { text: "Address", translation: "地址" }
+  - { text: "This device", translation: "此设备" }
+  - { text: "Disabled", translation: "已停用" }
+  - { text: "Created", translation: "创建时间" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "此密码过长。请换一个较短的密码。" }
+  - { text: "This person no longer exists.", translation: "此用户已不存在。" }
+  - { text: "Somebody already signs in with this name or address.", translation: "已有人使用此名称或地址登录。" }
+  - { text: "This is not possible right now. Try again later.", translation: "目前无法完成此操作。请稍后再试。" }
+  - { text: "Too many attempts. Try again later.", translation: "尝试次数过多。请稍后再试。" }
+  - { text: "This account is disabled.", translation: "此账户已停用。" }
+  - { text: "The name or the password is not right.", translation: "名称或密码不正确。" }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "此名称已被使用。请换一个。" }
+  - { text: "You cannot sign up here with this name or address.", translation: "无法使用此名称或地址在此注册。" }
+  - { text: "This link no longer works. Ask for a new one.", translation: "此链接已失效。请重新获取。" }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "此邀请已失效。请向发送者索取新的邀请。" }
+  - { text: "Somebody already signs in with this address.", translation: "已有人使用此地址登录。" }
+  - { text: "The setup token is not right.", translation: "初始化令牌不正确。" }
+  - { text: "Setup is closed: this application has its administrator.", translation: "初始化已关闭：此应用已有管理员。" }
+  - { text: "This name is already in use. Choose another one.", translation: "此名称已在使用中。请换一个。" }
+  - { text: "The current password is not right.", translation: "当前密码不正确。" }
+  - { text: "This person holds permissions you do not.", translation: "此用户拥有您没有的权限。" }
+  - { text: "You cannot disable or delete your own account.", translation: "您不能停用或删除自己的账户。" }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "邀请可能未发出。请检查地址后重新邀请。" }
+  - { text: "Sign in", translation: "登录" }
+  - { text: "Sign up", translation: "注册" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "如果此地址可以注册，链接正在发送中。一分钟后仍未收到？请重新获取。" }
+  - { text: "Send the link", translation: "发送链接" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "如果此地址有账户，链接正在发送中。一分钟后仍未收到？请重新获取。" }
+  - { text: "Create the administrator", translation: "创建管理员" }
+  - { text: "The administrator is created.", translation: "管理员已创建。" }
+  - { text: "Saved.", translation: "已保存。" }
+  - { text: "Change address", translation: "更改地址" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "如果此地址未被占用，链接正在发送中。一分钟后仍未收到？请重新获取。" }
+  - { text: "You sign in as {$identifier}.", translation: "您以 {$identifier} 登录。" }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "新地址将取代 {$identifier} 作为您的登录名。" }
+  - { text: "Sign out", translation: "退出登录" }
+  - { text: "Change password", translation: "修改密码" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "密码已修改。您的其他设备已退出登录。" }
+  - { text: "This is the device you are using.", translation: "这是您正在使用的设备。" }
+  - { text: "Sign out everywhere else", translation: "退出其他所有设备" }
+  - { text: "Signed out everywhere else.", translation: "其他所有设备已退出登录。" }
+  - { text: "Invite", translation: "邀请" }
+  - { text: "Invitation sent.", translation: "邀请已发送。" }
+  - { text: "Create user", translation: "创建用户" }
+  - { text: "User created.", translation: "用户已创建。" }
+  - { text: "Set password", translation: "设置密码" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "密码已设置。该用户已在所有设备上退出登录。" }
+  - { text: "Setting a password signs the person out everywhere.", translation: "设置密码会使该用户在所有设备上退出登录。" }
+  - { text: "Sign out everywhere", translation: "在所有设备上退出" }
+  - { text: "Signed out everywhere.", translation: "已在所有设备上退出登录。" }
+  - { text: "Delete user", translation: "删除用户" }
+  - { text: "Delete this user? This cannot be undone.", translation: "删除此用户？此操作无法撤销。" }
+  - { text: "User deleted.", translation: "用户已删除。" }
+  - { text: "Forgot your password?", translation: "忘记密码？" }
+  - { text: "Create an account", translation: "创建账户" }
+  - { text: "Back to sign in", translation: "返回登录" }
+  - { text: "Finish signing up", translation: "完成注册" }
+  - { text: "Create account", translation: "创建账号" }
+  - { text: "Ask for a new link", translation: "获取新链接" }
+  - { text: "Set a new password", translation: "设置新密码" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "密码已修改。请用新密码登录。" }
+  - { text: "Accept your invitation", translation: "接受邀请" }
+  - { text: "Accept", translation: "接受" }
+  - { text: "Confirm your address", translation: "确认您的地址" }
+  - { text: "The address replaces the name you sign in with.", translation: "此地址将取代您的登录名。" }
+  - { text: "Confirm address", translation: "确认地址" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "您的地址已确认。今后请用它登录。" }
+  - { text: "First administrator", translation: "首位管理员" }
+  - { text: "Your account", translation: "您的账户" }
+  - { text: "Your devices", translation: "您的设备" }
+  - { text: "Users", translation: "用户" }
+  - { text: "Add user", translation: "添加用户" }
+  - { text: "Open the user", translation: "打开用户" }
+  - { text: "User", translation: "用户" }
+  - { text: "Invitations", translation: "邀请" }
+  - { text: "Invite somebody", translation: "邀请他人" }
+  - { text: "Sent", translation: "发送时间" }
+  - { text: "Expires", translation: "过期时间" }
+  - { text: "Expired", translation: "已过期" }
+  - { text: "Send again", translation: "重新发送" }
+  - { text: "Revoke", translation: "撤销" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "撤销此邀请？其链接将失效。" }
+  - { text: "Invitation revoked.", translation: "邀请已撤销。" }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "此邀请已不再有效。请重新加载页面。" }
+  - { text: "You do not have access to this.", translation: "您无权访问此内容。" }
+  - { text: "The password needs at least {$limit} characters.", translation: "密码至少需要 {$limit} 个字符。" }
+  - { text: "The password needs a letter.", translation: "密码需要包含字母。" }
+  - { text: "The password needs an uppercase letter.", translation: "密码需要包含大写字母。" }
+  - { text: "The password needs a lowercase letter.", translation: "密码需要包含小写字母。" }
+  - { text: "The password needs a digit.", translation: "密码需要包含数字。" }
+  - { text: "The password needs a symbol or a space.", translation: "密码需要包含符号或空格。" }
+  - { text: "{$name}", translation: "{$name}" }

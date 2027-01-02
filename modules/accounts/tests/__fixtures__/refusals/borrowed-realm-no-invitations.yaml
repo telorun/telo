@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: BorrowedRealmNoInvitations, version: 1.0.0 }
+imports:
+  Accounts: ../../..
+  Authz: ../../../../authz
+  Parts: ./parts
+  Borrowed: { source: ./borrowed-invitations, resources: { realm: !ref realm } }
+targets: [{ name: list, invoke: !ref Borrowed.pending, inputs: {} }]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: bare
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://desk.example" }
+administration: { policy: { kind: Authz.RbacPolicy, permissions: !ref Parts.permissions, roles: [!ref Parts.storedRoles], assignments: [!ref Parts.storedAssignments] } }

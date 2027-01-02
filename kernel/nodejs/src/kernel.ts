@@ -669,7 +669,7 @@ export interface KernelLoadOptions {
 export class Kernel implements IKernel {
   private readonly loader: Loader;
   private readonly analyzer = new StaticAnalyzer({ celHandlers: nodeCelHandlers });
-  private readonly loads = new LoadedStates();
+  private readonly loads = new LoadedStates(() => this.rootContext);
   /** What the load whoever asks works for made of the application's files. */
   private get loaded(): LoadedState {
     return this.loads.current;
@@ -1331,6 +1331,7 @@ export class Kernel implements IKernel {
       loadedGraph: state.graph,
       libraries: state.libraries,
       libraryInstances: state.libraryInstances,
+      settleInstance: (module, context, needs) => state.settleInstance(module, context, needs),
       loadModule: (url, options) => this.loadAdoptedModule(url, options),
       loadLibrary: async (url) => {
         const graph = await this.loader.loadGraph(url, { desugarImports: true, migrate: true });

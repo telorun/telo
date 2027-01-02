@@ -88,6 +88,12 @@ targets:
   - !ref templateInitInlineTargetAtRuntime
   - !ref templateInitUndecidable
   - !ref templateInitUndecidableAtRuntime
+  - !ref templateSuppliedResource
+  - !ref templateSuppliedThroughTwoLibraries
+  - !ref templateSuppliedPerImport
+  - !ref templateSuppliedCrossing
+  - !ref templateNestedScreen
+  - !ref templateNestedCrossing
   - !ref templateInitDependent
   - !ref templateInitBoth
   - !ref templateInitCrossing
@@ -9501,6 +9507,48 @@ expect:
   errors:
     - { code: BRANCH_UNDECIDABLE, message: "no such variable: resources.other.x" }
   runFails: "[BRANCH_UNDECIDABLE] Lib.Reads (TemplateInitUndecidable.Reads)/reads"
+---
+# A library's template deciding its choices on what its importer hands it: the
+# declarations are read where each was written…
+kind: Assert.Manifest
+metadata: { name: templateSuppliedResource }
+source: ./__fixtures__/supplied-declarations/apps/handed.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: templateSuppliedThroughTwoLibraries }
+source: ./__fixtures__/supplied-declarations/apps/forwarded.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: templateSuppliedPerImport }
+source: ./__fixtures__/supplied-declarations/apps/two-realms.yaml
+expect: { errors: [], runs: true }
+---
+# …and one of the application's own crossing into another library is refused.
+kind: Assert.Manifest
+metadata: { name: templateSuppliedCrossing }
+source: ./__fixtures__/supplied-declarations/apps/crossing.yaml
+expect:
+  errors:
+    - { code: BRANCH_UNDECIDABLE, message: "Imported library 'Screens', reached through import 'Screens': Acme.Api/api: a choice of the template of Acme.Router is decided by this value when the instance is created, but it crosses into a declaration of module 'Owner', whose configuration is not this one's to decide. Write a literal here, or a '!cel' reading only inputs whose values are decided before boot (an 'enum', 'const' or boolean variable, a member an 'enum' argument binds, a presence test)." }
+  runFails: "[BRANCH_UNDECIDABLE] Imported library 'Screens', reached through import 'Screens': Acme.Api/api: a choice of the template of Acme.Router is decided by this value when the instance is created, but it crosses into a declaration of module 'Owner'"
+---
+# A template placed inside another of its library chooses on what the router
+# hands it, which the application wrote…
+kind: Assert.Manifest
+metadata: { name: templateNestedScreen }
+source: ./__fixtures__/supplied-declarations/apps/nested.yaml
+expect: { errors: [], runs: true }
+---
+# …and is refused where that is another library's export.
+kind: Assert.Manifest
+metadata: { name: templateNestedCrossing }
+source: ./__fixtures__/supplied-declarations/apps/nested-crossing.yaml
+expect:
+  errors:
+    - { code: BRANCH_UNDECIDABLE, message: "it crosses into a declaration of module 'Owner'" }
+  runFails: "[BRANCH_UNDECIDABLE] Acme.ScreenRouter/pages"
 ---
 # A dependency's declaration of another library's templated kind reaches a bad
 # combination (an integer-like key): refused at the entry's import reaching it,

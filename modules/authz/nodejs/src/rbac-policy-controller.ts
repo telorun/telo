@@ -1,7 +1,8 @@
 import { RuntimeError, type InvokeContext, type ResourceContext, type ResourceInstance, type ResourceManifest } from "@telorun/sdk";
-import { resolveEffective, resolveRoleGrantsWithinCatalog, type AdministeredPolicy, type EffectiveSet, type EffectiveSources } from "./effective-permissions.js";
+import { permissionsWithin, resolveEffective, resolveRoleGrantsWithinCatalog, type AdministeredPolicy, type EffectiveSet, type EffectiveSources } from "./effective-permissions.js";
 import { isAssignmentLookup, isRoleLookup, type AssignmentLookup, type RoleLookup, type Subject } from "./lookup-contract.js";
-import { isPermissionCatalog } from "./permission-catalog.js";
+import { isPermissionCatalog, type DeclaredPermission } from "./permission-catalog.js";
+import { listPolicyRoles, type PolicyRole } from "./role-listing.js";
 
 export const ERR_AUTHZ_PERMISSION_UNKNOWN = "ERR_AUTHZ_PERMISSION_UNKNOWN";
 
@@ -22,7 +23,10 @@ interface PolicyInputs {
  * are strings in the namespace of whoever asserted them.
  */
 class RbacPolicy implements ResourceInstance, AdministeredPolicy {
-  constructor(private readonly sources: EffectiveSources) {}
+  constructor(
+    private readonly sources: EffectiveSources,
+    private readonly declared: readonly DeclaredPermission[],
+  ) {}
 
   async invoke(inputs: PolicyInputs, invokeCtx?: InvokeContext) {
     const { principal, action } = inputs;
@@ -48,6 +52,18 @@ class RbacPolicy implements ResourceInstance, AdministeredPolicy {
     return resolveRoleGrantsWithinCatalog(this.sources, role, ctx);
   }
 
+  withinCatalog(permissions: Iterable<string>): readonly string[] {
+    return permissionsWithin(this.sources.catalog, permissions);
+  }
+
+  declaredPermissions(): readonly DeclaredPermission[] {
+    return this.declared;
+  }
+
+  policyRoles(ctx?: InvokeContext): Promise<readonly PolicyRole[]> {
+    return listPolicyRoles(this.sources, ctx);
+  }
+
   snapshot(): Record<string, unknown> {
     return {};
   }
@@ -66,16 +82,19 @@ export async function create(resource: RbacPolicyResource, ctx: ResourceContext)
     ctx.resolveRef(ref, isAssignmentLookup, () => `${describe}: 'assignments[${index}]'`, "Authz.AssignmentLookup"),
   );
   for (const lookup of roles) {
-    for (const grant of lookup.declaredGrants?.() ?? []) {
-      if (!permissions.has(grant.permission)) {
-        throw new RuntimeError(
-          ERR_AUTHZ_PERMISSION_UNKNOWN,
-          `${describe}: role "${grant.role}" grants "${grant.permission}", which its 'permissions' do not declare.`,
-        );
+    for (const role of lookup.declaredRoles?.() ?? []) {
+      for (const permission of role.permissions) {
+        if (!permissions.has(permission)) {
+          throw new RuntimeError(
+            ERR_AUTHZ_PERMISSION_UNKNOWN,
+            `${describe}: role "${role.name}" grants "${permission}", which its 'permissions' do not declare.`,
+          );
+        }
       }
     }
   }
-  return new RbacPolicy({ describe, catalog: permissions, roles, assignments });
+  const declared = catalog.declaredPermissions?.() ?? [...permissions].map((name) => ({ name, description: null }));
+  return new RbacPolicy({ describe, catalog: permissions, roles, assignments }, declared);
 }
 
 export function register(): void {}

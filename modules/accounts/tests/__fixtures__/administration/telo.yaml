@@ -1,0 +1,147 @@
+# Accounts under administration: owners and support staff, and two stores of stored assignments.
+kind: Telo.Library
+metadata:
+  name: TestAdministration
+  version: 1.0.0
+  description: Fixture realm administered under a policy with declared and stored roles and two assignment stores, and what a test reads it back through.
+imports:
+  Accounts: ../../..
+  Authz: ../../../../authz
+  AuthzSqlite: ../../../../authz-sqlite
+  CacheMemory: ../../../../cache-memory
+  Crypto: ../../../../crypto
+  Identity: ../../../../identity
+  KvStoreMemory: ../../../../kv-store-memory
+  Mail: ../../../../mail
+  RateLimit: ../../../../rate-limit
+  Session: ../../../../session
+  SQLite: ../../../../sqlite
+exports: { resources: [db, schema, realm, users, sessions, hasher, mailbox, policy, storedRoles, assignments, archived, user, signIn] }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AuthzSqlite.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: archivedTable }
+table: archived_assignments
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref roleTable, !ref assignmentTable, !ref archivedTable]
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions: { users.manage: {}, notes.write: {} }
+---
+kind: AuthzSqlite.RoleStore
+metadata: { name: storedRoles }
+connection: !ref db
+schema: !ref schema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: archived }
+connection: !ref db
+schema: !ref schema
+table: !ref archivedTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref permissions
+roles:
+  - kind: Authz.DeclaredRoles
+    roles: { owner: { permissions: [users.manage, notes.write] }, support: { permissions: [users.manage] } }
+  - !ref storedRoles
+assignments: [!ref assignments, !ref archived, { kind: Authz.DeclaredAssignments, subjects: { root: [owner] } }]
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Mail.Capture
+metadata: { name: mailbox }
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: !ref hasher
+  budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 20, window: 15m }
+  minLength: 12
+email: { transport: !ref mailbox, linkBaseUrl: "https://desk.example" }
+administration: { policy: !ref policy }
+---
+# A user holding a role, or none, signed in once.
+kind: Telo.Sequence
+metadata: { name: user }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [identifier]
+    properties: { identifier: { type: string }, role: { type: string, default: "" } }
+steps:
+  - name: created
+    invoke: { kind: Identity.CreateUser, store: !ref users, hasher: !ref hasher }
+    inputs: { identifier: !cel "inputs.identifier", password: a long password, name: Somebody }
+  - name: granted
+    if: !cel "inputs.role != ''"
+    then:
+      - name: grant
+        invoke: { kind: Authz.Assign, store: !ref assignments, policy: !ref policy }
+        inputs: { issuer: null, subject: !cel "steps.created.result.subject", role: !cel "inputs.role", by: { issuer: null, subject: root } }
+  - name: signedIn
+    invoke: { kind: Accounts.SignIn, realm: !ref realm }
+    inputs: { identifier: !cel "inputs.identifier", password: a long password }
+outputs: { subject: !cel "steps.created.result.subject" }
+---
+# How a sign-in ends, and how many sessions the person has after it.
+kind: Telo.Sequence
+metadata: { name: signIn }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [identifier, password]
+    properties: { identifier: { type: string }, password: { type: string, x-telo-sensitive: true } }
+steps:
+  - name: attempt
+    invoke: { kind: Accounts.SignIn, realm: !ref realm }
+    inputs: { identifier: !cel "inputs.identifier", password: !cel "inputs.password" }
+outputs: { ended: !cel "steps.attempt.result.signedIn ? 'signedIn' : steps.attempt.result.?reason.orValue('')" }

@@ -1,0 +1,41 @@
+kind: Telo.Application
+metadata:
+  name: SendsThroughAMailServer
+  version: 1.0.0
+  description: >-
+    With a mail server given, the app keeps no mail and its mailbox stays shut.
+imports:
+  App: ../../../modules/app
+  Assert: ../../../modules/assert
+  Visitor: ./__fixtures__/visitor
+# Resolved against the working directory, so the database path built from it is absolute.
+variables:
+  scratchDir: { env: USER_ACCOUNTS_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    # A fresh database per run: the file outlives the test.
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')", smtpHost: 127.0.0.1, smtpPort: 1 }
+targets: [!ref app]
+steps:
+  - name: at
+    value: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}"
+  - name: asked
+    invoke: !ref Visitor.call
+    inputs: { method: POST, url: !cel "steps.at.result + '/api/account/sign-up'", body: { email: dora@acme.example } }
+  - name: mailbox
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/mailbox'" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        asked: !cel "steps.asked.result.status"
+        mailbox: !cel "steps.mailbox.result.body"
+      expected: { asked: 204, mailbox: { open: false, messages: [] } }

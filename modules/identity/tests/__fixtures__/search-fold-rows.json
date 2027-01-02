@@ -1,0 +1,14 @@
+[
+  { "name": "Latin capitals", "input": "Alice@Example.COM", "expected": "alice@example.com" },
+  { "name": "surrounding white space and full-width letters", "input": "  ＡＬＩＣＥ ", "expected": "alice" },
+  { "name": "a Greek word ending in sigma", "input": "ΟΔΟΣ", "expected": "οδοσ" },
+  { "name": "a final sigma as written", "input": "οδος", "expected": "οδοσ" },
+  { "name": "sharp s", "input": "Straße", "expected": "strasse" },
+  { "name": "capital sharp s", "input": "STRAẞE", "expected": "strasse" },
+  { "name": "dotted capital I", "input": "İbrahim", "expected": "ibrahim" },
+  { "name": "dotted capital I typed as two characters", "input": "I\u0307brahim", "expected": "ibrahim" },
+  { "name": "dotless i", "input": "ışık", "expected": "işik" },
+  { "name": "accents count", "input": "Łukasz", "expected": "łukasz" },
+  { "name": "a ligature", "input": "ﬁn", "expected": "fin" },
+  { "name": "white space alone", "input": " \u00a0 ", "expected": "" }
+]

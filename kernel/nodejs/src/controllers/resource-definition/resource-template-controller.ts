@@ -72,6 +72,7 @@ import {
 } from "./template-instance-expansion.js";
 import { TemplateBodyResources, type FamilyPlace } from "../../template-body-resources.js";
 import { recordTemplateBody } from "../../template-body-contexts.js";
+import { recordForwardedPlaces, type ForwardedPlace, type WrittenPlace } from "../../written-places.js";
 import { refuseWrittenStamps } from "../../metadata-stamp-refusals.js";
 
 /**
@@ -423,6 +424,10 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
       const expand = (value: any, extra: Record<string, unknown>) =>
         definingContext.expandWith(definingContext.expandWith(value, extra), extra);
 
+      /** What a loop's binding forwarded into the expanded body, and where the
+       *  consumer wrote each. */
+      let emittedForwards: ReadonlyMap<unknown, WrittenPlace> | undefined;
+
       /** `definition` with its body expanded for this instance. */
       const expandBody = (): Record<string, any> => {
         const needsExpansion = hasConstructs || (Array.isArray(definition.targets) && definition.targets.length > 0);
@@ -439,6 +444,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           referenceSitesOf: (entry) => refPositions.referenceSitesOf(entry),
           stampDeclaringModule,
         });
+        emittedForwards = expansion.forwarded;
         const places = new Map<string, FamilyPlace>();
         for (const family of expansion.families.values()) {
           for (const member of family.members) places.set(member.name, { family: family.name, keys: member.keys });
@@ -544,9 +550,13 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
         path: string,
         deferred: CelEvalSites,
         valueSlots: readonly string[],
-        segments: (string | number)[] = [],
-        provenance?: TextProvenance,
+        segments: (string | number)[],
+        provenance: TextProvenance,
+        /** Filled with what the entry is forwarded. */
+        places: ForwardedPlace[],
       ): any => {
+        const emitted = emittedForwards?.get(value);
+        if (emitted) places.push({ at: segments, ...emitted });
         if (isCompiledValue(value)) {
           // A pure step's `value:` stays an expression whatever it reads: the
           // step engine reads a NUMBER it finds there as one the author wrote,
@@ -573,7 +583,8 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
               : undefined;
           if (keys) {
             const self = getSelf();
-            provenance?.graft(segments, provenanceAlong(self, selfProvenance(), keys));
+            places.push({ at: segments, holder: resource as ResourceManifest, keys });
+            provenance.graft(segments, provenanceAlong(self, selfProvenance(), keys));
             return forwardedValue(
               self,
               keys,
@@ -587,7 +598,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           // the entries are created: the child's own creation evaluates it, in
           // the context holding the body's record.
           if (readsResources(value)) return value;
-          provenance?.markComputed(segments);
+          provenance.markComputed(segments);
           // CEL cannot read a member off a live instance, and a ref slot holds
           // one after Phase-5 injection. `celSelfView` replaces each with its
           // published reading, so `self.<ref>.<field>` answers exactly as
@@ -609,7 +620,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
         }
         if (Array.isArray(value)) {
           return value.map((item, i) =>
-            expandSelf(item, `${path}[${i}]`, deferred, valueSlots, [...segments, i], provenance),
+            expandSelf(item, `${path}[${i}]`, deferred, valueSlots, [...segments, i], provenance, places),
           );
         }
         if (value !== null && typeof value === "object") {
@@ -624,6 +635,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
               valueSlots,
               [...segments, k],
               provenance,
+              places,
             );
           }
           return out;
@@ -731,8 +743,10 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
                     )
                   : [];
                 const provenance = TextProvenance.of({ computed: false });
-                const expanded = expandSelf(entry, "", nested.sites, valueSlots, [], provenance);
+                const forwarded: ForwardedPlace[] = [];
+                const expanded = expandSelf(entry, "", nested.sites, valueSlots, [], provenance, forwarded);
                 recordTextProvenance(expanded, provenance);
+                recordForwardedPlaces(expanded, forwarded);
                 childContext.registerManifest(expanded);
               }
               registered = true;

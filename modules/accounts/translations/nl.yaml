@@ -1,0 +1,17 @@
+# The built-in mails in Dutch.
+kind: Self.Translations
+metadata: { name: dutchTranslations }
+lang: nl
+messages:
+  signUpSubject: "Bevestig je adres voor {$host}"
+  signUpText: "Open deze link om je registratie af te ronden: {$link} — Heb je dit niet aangevraagd? Negeer dan deze e-mail."
+  accountExistsSubject: "Je hebt al een account bij {$host}"
+  accountExistsText: "Iemand, waarschijnlijk jij, wilde zich met dit adres registreren. Er is al een account voor. Log hier in: {$link}"
+  invitationSubject: "Je bent uitgenodigd voor {$host}"
+  invitationText: "Open deze link om de uitnodiging te accepteren: {$link}"
+  passwordResetSubject: "Stel een nieuw wachtwoord in voor {$host}"
+  passwordResetText: "Open deze link om een nieuw wachtwoord in te stellen: {$link} — Heb je dit niet aangevraagd? Negeer dan deze e-mail. Je wachtwoord is niet gewijzigd."
+  emailChangeSubject: "Bevestig je nieuwe adres voor {$host}"
+  emailChangeText: "Open deze link om voortaan met dit adres in te loggen: {$link} — Heb je dit niet aangevraagd? Negeer dan deze e-mail."
+  emailChangedSubject: "Je adres voor {$host} is gewijzigd"
+  emailChangedText: "Je account bij {$host} gebruikt nu een ander adres om in te loggen; dit adres werkt niet meer. Heb je dit niet zelf gewijzigd? Dan heeft iemand anders mogelijk toegang tot je account: neem contact op met de beheerders van {$host}."

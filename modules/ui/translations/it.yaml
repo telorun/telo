@@ -296,6 +296,8 @@ messages:
   entryValue: "Valore"
   addEntry: "Aggiungi voce"
   removeEntry: "Rimuovi voce"
+  showPassword: "Mostra password"
+  hidePassword: "Nascondi password"
   duplicateKey: "Un'altra voce ha questa chiave"
   emptyKey: "Serve una chiave"
   moveEntryUp: "Sposta su"

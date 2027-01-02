@@ -1,0 +1,29 @@
+# Places a screen beneath a router of the same library, and the screen alone.
+kind: Telo.Application
+metadata: { name: Nested, version: 1.0.0 }
+imports: { Acme: ../acme }
+targets: [!ref pages, !ref alone]
+---
+kind: Acme.ScreenRouter
+metadata: { name: pages }
+api: !ref api
+---
+kind: Acme.Screen
+metadata: { name: alone }
+api: !ref plain
+---
+kind: Acme.Realm
+metadata: { name: realm }
+email: { from: shop@acme.example }
+---
+kind: Acme.Api
+metadata: { name: api }
+realm: !ref realm
+roles: { owner: everything }
+---
+kind: Acme.Realm
+metadata: { name: silent }
+---
+kind: Acme.Api
+metadata: { name: plain }
+realm: !ref silent

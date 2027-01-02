@@ -83,14 +83,25 @@ function definitionConfigurations(templates: TemplateDefinitions, definition: Re
   return out;
 }
 
-/** The projection differential over every definition `manifests` hold: the
- *  reading projected at each definition configuration, and at each branch no
- *  value takes forced at its baseline, equals the decided expansion there. Returns how many witnesses it compared. */
+/** The projection differential over every definition the analysis of `manifests`
+ *  reads: the reading projected at each definition configuration, and at each
+ *  branch no value takes forced at its baseline, equals the decided expansion
+ *  there. Returns how many witnesses it compared. */
 function differential(manifests: ResourceManifest[], moduleDocuments: unknown): number {
   const result = new StaticAnalyzer().configurationsOf(manifests, { moduleDocuments: moduleDocuments as never });
   const { templates, union } = result;
   const withBodies = union.declarations.filter((d) => isKindDocument(d.manifest) && holdsTemplateConstructs(d.manifest));
-  expect([...union.bodies.keys()]).toEqual(withBodies.map((d) => d.manifest));
+  // Every body of the file's own definitions is read; an imported library's only
+  // where the file uses the kind, which is what `templates.definitions` holds.
+  const own = new Set(
+    manifests
+      .filter((m) => m.kind === "Telo.Application" || m.kind === "Telo.Library")
+      .map((m) => m.metadata?.name),
+  );
+  const read = withBodies
+    .map((d) => d.manifest)
+    .filter((m) => own.has(m.metadata?.module as string) || templates?.definitions.includes(m));
+  expect([...union.bodies.keys()]).toEqual(read);
   if (!templates) return 0;
   let compared = 0;
   for (const definition of templates.definitions) {

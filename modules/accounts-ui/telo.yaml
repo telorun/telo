@@ -1,0 +1,3000 @@
+kind: Telo.Library
+metadata:
+  name: AccountsUi
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Security]
+  description: >-
+    Sign-in, sign-up, forgotten password and account screens with their JSON API,
+    and user management for administrators: invite people and see who has not
+    joined, create, disable and delete them and set passwords. Sessions live in
+    cookies, and repeated attempts from one address can be limited.
+requires: { telo: ">=unreleased" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Before this release a template's choice cannot read past a resource its importer supplied, so a ready router cannot tell which blocks the realm behind its `api` has."
+# The source language of the screens' and refusals' texts.
+lang: en
+# Those texts translated, one `Telo.TextTranslations` per language.
+include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
+imports:
+  Accounts: ../accounts
+  Auth: ../auth
+  Authz: ../authz
+  AuthzUi: ../authz-ui
+  DataModel: ../data-model
+  Http: ../http-server
+  HttpDispatch: ../http-dispatch
+  I18n: ../i18n
+  Identity: ../identity
+  RateLimit: ../rate-limit
+  Session: ../session
+  Ui: ../ui
+exports:
+  kinds: [AccountApi, UserAdminApi, SignInPages, AccountPages, UserManager, InvitationManager, SignInForm, SignUpForm, ForgotPasswordForm, SetupForm, Profile, ChangePasswordForm, SessionList, UserList, UserCreate, UserDetail, InvitationList, InvitationCreate]
+  resources: [CurrentSession, chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations]
+---
+kind: Telo.JsonSchema
+metadata: { name: EffectivePermissions, description: The permissions the caller holds. }
+schema: { type: object, additionalProperties: false, required: [permissions], properties: { permissions: { type: array, items: { type: string } } } }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: CurrentSession
+  description: >-
+    Who is signed in, and the permissions they hold: what `GET /session` answers.
+    `user` is null for nobody.
+schema:
+  type: object
+  additionalProperties: false
+  required: [user, permissions]
+  properties:
+    user: { anyOf: [{ $ref: "telo:Identity/User" }, { type: "null" }] }
+    permissions: { type: array, items: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SignInEntry, description: What the sign-in form takes. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [identifier, password]
+  properties:
+    identifier: { type: string, title: Name or email }
+    password: { type: string, title: Password, format: password }
+    persistent: { type: boolean, title: Remember me }
+---
+kind: Telo.JsonSchema
+metadata: { name: UsernameSignUpEntry, description: An account under a name of one's own. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [username, password]
+  properties:
+    username: { type: string, title: Username }
+    password: { type: string, title: Password, format: password }
+---
+kind: Telo.JsonSchema
+metadata: { name: AddressEntry, description: An email address. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [email]
+  properties: { email: { type: string, title: Email, format: email } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ClaimEntry, description: The password and name of an account begun by a mailed link. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [password]
+  properties:
+    name: { type: string, title: Name, maxLength: 256 }
+    password: { type: string, title: Password, format: password }
+---
+kind: Telo.JsonSchema
+metadata: { name: ClaimRequest, description: A mailed link being used to begin an account. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [token, password]
+  properties:
+    token: { type: string }
+    name: { type: string }
+    password: { type: string, format: password }
+---
+kind: Telo.JsonSchema
+metadata: { name: NewPasswordEntry, description: A password to set. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [password]
+  properties: { password: { type: string, title: New password, format: password } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ResetRequest, description: A mailed link being used to set a password. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [token, password]
+  properties: { token: { type: string }, password: { type: string, format: password } }
+---
+kind: Telo.JsonSchema
+metadata: { name: LinkToken, description: The secret of a mailed link. }
+schema: { type: object, additionalProperties: false, required: [token], properties: { token: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SetupEntry, description: The first administrator. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [identifier, password]
+  properties:
+    identifier: { type: string, title: Name or email }
+    name: { type: string, title: Name, maxLength: 256 }
+    password: { type: string, title: Password, format: password }
+---
+kind: Telo.JsonSchema
+metadata: { name: SetupTokenEntry, description: "The first administrator, where the realm asks for a setup token." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [token, identifier, password]
+  properties:
+    token: { type: string, title: Setup token, format: password }
+    identifier: { type: string, title: Name or email }
+    name: { type: string, title: Name, maxLength: 256 }
+    password: { type: string, title: Password, format: password }
+---
+kind: Telo.JsonSchema
+metadata: { name: SetupStatus, description: Whether the first administrator is still to be created. }
+schema: { type: object, additionalProperties: false, required: [open], properties: { open: { type: boolean } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ProfileRecord, description: The person's own user. }
+schema:
+  type: object
+  required: [subject, identifier, name]
+  properties:
+    subject: { type: string }
+    identifier: { type: string }
+    name: { type: [string, "null"], title: Name }
+---
+kind: Telo.JsonSchema
+metadata: { name: ProfileName, description: "What of their own user a person changes." }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { name: { type: [string, "null"], title: Name, maxLength: 256 } }
+---
+kind: Telo.JsonSchema
+metadata: { name: AddressChange, description: A new address and the current password. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [email, currentPassword]
+  properties:
+    email: { type: string, title: Email, format: email }
+    currentPassword: { type: string, title: Current password, format: password }
+---
+kind: Telo.JsonSchema
+metadata: { name: PasswordChange, description: A new password and the current one. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [currentPassword, newPassword]
+  properties:
+    currentPassword: { type: string, title: Current password, format: password }
+    newPassword: { type: string, title: New password, format: password }
+---
+kind: Telo.JsonSchema
+metadata: { name: Nothing, description: A call that sends nothing. }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: SessionRef, description: One session. }
+schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: SessionRows, description: "The person's sessions." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [sessions]
+  properties:
+    sessions:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, createdAt, lastSeenAt, userAgent, address, current]
+        properties:
+          id: { type: string }
+          createdAt: { type: string, format: date-time, title: Signed in }
+          lastSeenAt: { type: string, format: date-time, title: Last used }
+          userAgent: { type: [string, "null"], title: Device }
+          address: { type: [string, "null"], title: Address }
+          current: { type: boolean, title: This device }
+---
+kind: Telo.JsonSchema
+metadata: { name: UserRow, description: "A user with whether they are disabled, as the user routes answer one." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [subject, identifier, name, claims, emailVerifiedAt, disabledAt, disabled, hasPassword, createdAt, updatedAt]
+  properties:
+    subject: { type: string }
+    identifier: { type: string, title: Name or email }
+    name: { type: [string, "null"], title: Name }
+    claims: { type: object, additionalProperties: true }
+    emailVerifiedAt: { type: [string, "null"], format: date-time }
+    disabledAt: { type: [string, "null"], format: date-time }
+    disabled: { type: boolean, title: Disabled }
+    hasPassword: { type: boolean }
+    createdAt: { type: string, format: date-time, title: Created }
+    updatedAt: { type: string, format: date-time }
+---
+kind: Telo.JsonSchema
+metadata: { name: UserEdit, description: "What of a user an administrator changes." }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    identifier: { type: string, title: Name or email }
+    name: { type: [string, "null"], title: Name, maxLength: 256 }
+    disabled: { type: boolean, title: Disabled }
+---
+kind: Telo.JsonSchema
+metadata: { name: UserInvitation, description: Somebody to invite. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [email]
+  properties:
+    email: { type: string, title: Email, format: email }
+    name: { type: string, title: Name, maxLength: 256 }
+---
+kind: Telo.JsonSchema
+metadata: { name: InvitationRow, description: "A pending invitation, as the invitation routes answer one." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, email, name, invitedBy, createdAt, sentAt, expiresAt, expired]
+  properties:
+    id: { type: string }
+    email: { type: string, title: Email }
+    name: { type: [string, "null"], title: Name }
+    invitedBy: { type: object, additionalProperties: true }
+    createdAt: { type: string, format: date-time }
+    sentAt: { type: string, format: date-time, title: Sent }
+    expiresAt: { type: string, format: date-time, title: Expires }
+    expired: { type: boolean, title: Expired }
+---
+kind: Telo.JsonSchema
+metadata: { name: InvitationRef, description: One pending invitation. }
+schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: NewAccount, description: A user to create with a password. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [identifier, password]
+  properties:
+    identifier: { type: string, title: Name or email }
+    name: { type: string, title: Name, maxLength: 256 }
+    password: { type: string, title: Password, format: password }
+---
+kind: Telo.JsonSchema
+metadata: { name: PasswordForUser, description: The password an administrator sets for somebody. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [subject, password]
+  properties: { subject: { type: string }, password: { type: string, format: password } }
+---
+kind: Telo.JsonSchema
+metadata: { name: UserRef, description: One user. }
+schema: { type: object, additionalProperties: false, required: [subject], properties: { subject: { type: string } } }
+---
+kind: Telo.Function
+metadata: { name: actorOf, description: "Who a change is made by, from the request's principal." }
+params:
+  - name: principal
+    schema: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+returns: { schema: { $ref: "telo:Authz/Actor" } }
+# A route's authorization has denied an anonymous caller before anything reads the actor.
+body: !cel >-
+  principal == null ? {'issuer': null, 'subject': ''} : {'issuer': principal.issuer, 'subject': principal.subject}
+---
+kind: Telo.Function
+metadata: { name: subjectOf, description: "The signed-in person, on a route that refuses anonymous callers." }
+params:
+  - name: principal
+    schema: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+returns: { schema: { type: string } }
+body: !cel "principal == null ? '' : principal.subject"
+---
+kind: Telo.Function
+metadata: { name: sessionOf, description: "The public id of the session a request comes from, on a session route." }
+params:
+  - name: principal
+    schema: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+returns: { schema: { type: string } }
+body: !cel "principal == null || principal.sessionId == null ? '' : principal.sessionId"
+---
+kind: Telo.Function
+metadata: { name: problem, description: The problem document of a failed call. }
+params:
+  - { name: status, schema: { type: integer } }
+  - { name: title, schema: { type: string } }
+  - { name: detail, schema: { type: string } }
+  - { name: code, schema: { type: string } }
+  - { name: data, schema: {}, nullable: true }
+returns: { schema: { type: object } }
+body: !cel >-
+  {'type': 'about:blank', 'title': title, 'status': status, 'detail': detail, 'code': code,
+   ?'data': data != null ? optional.of(data) : optional.none()}
+---
+kind: Telo.Function
+metadata: { name: refusal, description: The problem document of a refused request. }
+params:
+  - { name: status, schema: { type: integer } }
+  - { name: title, schema: { type: string } }
+  - { name: detail, schema: { type: string } }
+  - { name: reason, schema: { type: string } }
+returns: { schema: { type: object } }
+body: !cel >-
+  {'type': 'about:blank', 'title': title, 'status': status, 'detail': detail, 'data': {'reason': reason}}
+---
+kind: Telo.Function
+metadata: { name: characterSentence, description: "What to say of a kind of character a new password lacks; empty for any other pattern." }
+params:
+  - { name: pattern, schema: { type: string } }
+  - { name: lang, schema: { type: string } }
+returns: { schema: { type: string } }
+body: !cel >-
+  pattern == '\\p{L}' ? I18n.translate('The password needs a letter.', lang)
+  : pattern == '\\p{Lu}' ? I18n.translate('The password needs an uppercase letter.', lang)
+  : pattern == '\\p{Ll}' ? I18n.translate('The password needs a lowercase letter.', lang)
+  : pattern == '\\p{Nd}' ? I18n.translate('The password needs a digit.', lang)
+  : pattern == '[^\\p{L}\\p{M}\\p{Nd}]' ? I18n.translate('The password needs a symbol or a space.', lang)
+  : ''
+---
+kind: Telo.Function
+metadata: { name: missingCharacters, description: Every kind of character the findings say a password lacks, as sentences. }
+params:
+  - { name: issues, schema: {} }
+  - { name: lang, schema: { type: string } }
+returns: { schema: { type: string } }
+body: !cel >-
+  join(issues.filter(i, i.keyword == 'pattern')
+    .map(i, Self.characterSentence(string(i.params.?pattern.orValue('')), lang))
+    .filter(sentence, sentence != ''), ' ')
+---
+kind: Telo.Function
+metadata:
+  name: invalidBody
+  description: An operation's invalid-input problem with each finding placed beneath the request body, which is where a form looks for it.
+params:
+  - { name: problem, schema: {} }
+  - { name: lang, schema: { type: string } }
+returns: { schema: { type: object } }
+body: !cel >-
+  {'type': 'about:blank', 'title': 'Bad Request', 'status': 400,
+   ?'detail': Self.missingCharacters(problem.data.issues, lang) != ''
+     ? optional.of(Self.missingCharacters(problem.data.issues, lang))
+     : problem.detail != null ? optional.of(problem.detail) : optional.none(),
+   'code': problem.code,
+   'data': {'issues': problem.data.issues.map(i, {'pointer': '/body' + i.pointer, 'keyword': i.keyword, 'params': i.params})}}
+---
+kind: Telo.Function
+metadata: { name: userRow, description: "A stored user as the user routes answer one." }
+params:
+  - { name: user, schema: {} }
+returns: { schema: { type: object } }
+body: !cel >-
+  {'subject': user.subject, 'identifier': user.identifier, 'name': user.name, 'claims': user.claims,
+   'emailVerifiedAt': user.emailVerifiedAt, 'disabledAt': user.disabledAt, 'disabled': user.disabledAt != null,
+   'hasPassword': user.hasPassword, 'createdAt': user.createdAt, 'updatedAt': user.updatedAt}
+---
+kind: Telo.Definition
+metadata:
+  name: AddressBudget
+  description: >-
+    Takes one unit of a budget for a client address, refusing with
+    `ERR_ACCOUNTS_UI_BUDGET_SPENT` when none is left, or gives it back. Without a
+    budget it does nothing.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/accounts-ui.mjs&local_path=./nodejs/src/index.ts#AddressBudgetController]
+throws:
+  codes:
+    ERR_ACCOUNTS_UI_BUDGET_SPENT:
+      description: The address has no unit left in this window.
+      data:
+        type: object
+        additionalProperties: false
+        required: [retryAfter]
+        properties: { retryAfter: { type: integer, description: Seconds until the window frees. } }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { budget: { title: Budget, x-telo-ref: { kind: RateLimit.Budget, use: call } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [op, address]
+    properties: { op: { type: string, enum: [reserve, refund] }, address: { type: string } }
+---
+kind: Telo.Definition
+metadata:
+  name: UnmetRequirement
+  description: >-
+    Fails to be created with the code and message given: declared in a screen
+    only where its `api` lacks what the screen needs and that cannot be judged
+    before boot.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/accounts-ui.mjs&local_path=./nodejs/src/index.ts#UnmetRequirementController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [code, message]
+  properties: { code: { type: string }, message: { type: string } }
+---
+kind: Telo.Definition
+metadata:
+  name: Continue
+  description: The full load after signing in or out, to where the account API mounted at a path says.
+extends: Ui.Navigate
+schema:
+  type: object
+  additionalProperties: false
+  required: [basePath]
+  properties: { basePath: { title: Base path, type: string } }
+base:
+  href: !cel "self.basePath + '/continue'"
+---
+kind: Telo.Definition
+metadata:
+  name: PasswordPolicyNote
+  description: Says what a new password must be, as the API at `url` answers it.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [url]
+  properties: { url: { title: URL, type: string } }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.QueryView
+      query: { kind: Ui.Query, model: !ref Accounts.PasswordPolicy, url: !cel "self.url" }
+      failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+      content:
+        # A single sentence is a paragraph; several run on as one, which a bar's region does and no stack can.
+        - kind: Ui.Text
+          text: &needsLength { text: "The password needs at least {$limit} characters.", values: { limit: !cel "data.minLength" } }
+          style: muted
+          visible: !cel "size(data.requiredCharacters) == 0"
+        - kind: Ui.Bar
+          visible: !cel "size(data.requiredCharacters) > 0"
+          start:
+            - { kind: Ui.Text, text: *needsLength, style: muted }
+            - { kind: Ui.Text, text: The password needs a letter., style: muted, visible: !cel "'letter' in data.requiredCharacters" }
+            - { kind: Ui.Text, text: The password needs an uppercase letter., style: muted, visible: !cel "'uppercase' in data.requiredCharacters" }
+            - { kind: Ui.Text, text: The password needs a lowercase letter., style: muted, visible: !cel "'lowercase' in data.requiredCharacters" }
+            - { kind: Ui.Text, text: The password needs a digit., style: muted, visible: !cel "'digit' in data.requiredCharacters" }
+            - { kind: Ui.Text, text: The password needs a symbol or a space., style: muted, visible: !cel "'symbol' in data.requiredCharacters" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: AccountApi
+  description: >-
+    Serves the routes a person uses for themselves as JSON below the path it is
+    mounted at: sign in and out, sign up, accept an invitation, reset and change a
+    password, change an address, and see and end their own sessions. A route
+    exists only where the realm has the parts its flow needs.
+extends: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm, cookie]
+  examples:
+    - { realm: !ref realm, cookie: !ref sessionCookie, returnTo: / }
+  properties:
+    realm:
+      title: Realm
+      description: The accounts the routes work on.
+      x-telo-ref: { kind: Accounts.Realm, use: dependency }
+    cookie:
+      title: Cookie
+      description: The cookie holding the session token.
+      x-telo-ref: { kind: HttpDispatch.Cookie, use: dependency }
+    budget:
+      title: Budget
+      description: >-
+        How many attempts one client address is allowed in a window, counted over
+        sign-in, setup, sign-up and reset requests; a success of the first two
+        gives its unit back. Omitted, nothing is bounded per address.
+      x-telo-ref: { kind: RateLimit.Budget, use: call }
+    returnTo:
+      title: Return to
+      description: The path the browser goes to after signing in or out.
+      type: string
+      pattern: "^/([^/\\\\\\s][^\\s]*)?$"
+      default: /
+mount: !ref api
+resources:
+  - { kind: Session.Verifier, metadata: { name: verifier }, sessions: !cel "self.realm.sessions" }
+  - { kind: Http.FromCookie, metadata: { name: fromCookie }, cookie: !cel "self.cookie", scheme: Session }
+  - { kind: Self.AddressBudget, metadata: { name: addressBudget }, budget: !cel "self.budget" }
+  - { kind: Accounts.SignIn, metadata: { name: signIn }, realm: !cel "self.realm" }
+  - { kind: Accounts.ChangePassword, metadata: { name: changePassword }, realm: !cel "self.realm" }
+  - { kind: Accounts.GetPasswordPolicy, metadata: { name: getPasswordPolicy }, realm: !cel "self.realm" }
+  - { kind: Identity.GetUser, metadata: { name: getUser }, store: !cel "self.realm.users" }
+  - { kind: Identity.UpdateUser, metadata: { name: updateUser }, store: !cel "self.realm.users" }
+  - { kind: Session.End, metadata: { name: endSession }, sessions: !cel "self.realm.sessions" }
+  - { kind: Session.EndAll, metadata: { name: endSessions }, sessions: !cel "self.realm.sessions" }
+  - { kind: Session.List, metadata: { name: listSessions }, sessions: !cel "self.realm.sessions" }
+  - !if
+    metadata: { name: getPermissions }
+    if: !cel "has(self.realm.administration)"
+    then: { kind: Authz.GetEffectivePermissions, policy: !cel "self.realm.administration.policy" }
+  - !if
+    metadata: { name: signUp }
+    if: !cel "has(self.realm.signUp) && !has(self.realm.email)"
+    then: { kind: Accounts.SignUp, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: requestSignUp }
+    if: !cel "has(self.realm.signUp) && has(self.realm.email)"
+    then: { kind: Accounts.RequestSignUp, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: completeSignUp }
+    if: !cel "has(self.realm.signUp) && has(self.realm.email)"
+    then: { kind: Accounts.CompleteSignUp, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: acceptInvitation }
+    if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+    then: { kind: Accounts.AcceptInvitation, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: requestPasswordReset }
+    if: !cel "has(self.realm.email)"
+    then: { kind: Accounts.RequestPasswordReset, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: resetPassword }
+    if: !cel "has(self.realm.email)"
+    then: { kind: Accounts.ResetPassword, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: requestEmailChange }
+    if: !cel "has(self.realm.email)"
+    then: { kind: Accounts.RequestEmailChange, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: confirmEmail }
+    if: !cel "has(self.realm.email)"
+    then: { kind: Accounts.ConfirmEmail, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: getSetupStatus }
+    if: !cel "has(self.realm.administration) && has(self.realm.administration.setup) && has(self.realm.administration.setup.firstRun)"
+    then: { kind: Accounts.GetSetupStatus, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: createFirstAdministrator }
+    if: !cel "has(self.realm.administration) && has(self.realm.administration.setup) && has(self.realm.administration.setup.firstRun)"
+    then: { kind: Accounts.CreateFirstAdministrator, realm: !cel "self.realm" }
+  # Who is signed in. A person whose user is gone is nobody.
+  - kind: Telo.Sequence
+    metadata: { name: currentSession }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [subject], properties: { subject: { type: [string, "null"] } } }
+    steps:
+      - { name: answer, value: { user: null, permissions: [] } }
+      - name: signedIn
+        if: !cel "inputs.subject != null"
+        then:
+          - name: read
+            try:
+              - { name: user, invoke: !ref getUser, inputs: { subject: !cel "string(inputs.subject)" } }
+              - !if
+                if: !cel "has(self.realm.administration)"
+                then: { name: held, invoke: !ref getPermissions, inputs: { issuer: null, subject: !cel "string(inputs.subject)" } }
+                else: { name: held, value: { permissions: [] } }
+              - { name: answer, value: !cel "{'user': steps.user.result, 'permissions': steps.held.result.permissions}" }
+            catch:
+              - name: gone
+                if: !cel "error.code != 'ERR_IDENTITY_USER_NOT_FOUND'"
+                then: [{ name: again, rethrow: {} }]
+    outputs: !cel "steps.answer.result"
+  # Each budgeted route takes its unit before its operation and gives it back on any error, and
+  # on the success that the route's row of the budget table names.
+  - kind: Telo.Sequence
+    metadata: { name: signInRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [identifier, password, address]
+        properties:
+          identifier: { type: string }
+          password: { type: string, x-telo-sensitive: true }
+          persistent: { type: boolean }
+          userAgent: { type: [string, "null"] }
+          address: { type: string }
+    steps:
+      - { name: reserved, invoke: !ref addressBudget, inputs: { op: reserve, address: !cel "inputs.address" } }
+      - { name: refund, value: true }
+      - name: attempt
+        try:
+          - { name: signedIn, invoke: !ref signIn, inputs: !cel "inputs" }
+          - { name: refund, value: !cel "steps.signedIn.result.signedIn" }
+        finally:
+          - name: giveBack
+            if: !cel "steps.refund.result"
+            then: [{ name: returned, invoke: !ref addressBudget, inputs: { op: refund, address: !cel "inputs.address" } }]
+    outputs: !cel "steps.signedIn.result"
+  - !if
+    metadata: { name: setupRoute }
+    if: !cel "has(self.realm.administration) && has(self.realm.administration.setup) && has(self.realm.administration.setup.firstRun)"
+    then:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [identifier, password, address]
+          properties:
+            identifier: { type: string }
+            password: { type: string, x-telo-sensitive: true }
+            name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+            token: { type: string, x-telo-sensitive: true }
+            address: { type: string }
+      steps:
+        - { name: reserved, invoke: !ref addressBudget, inputs: { op: reserve, address: !cel "inputs.address" } }
+        - { name: refund, value: true }
+        - name: attempt
+          try:
+            - name: created
+              invoke: !ref createFirstAdministrator
+              inputs: !cel "{'identifier': inputs.identifier, 'password': inputs.password, ?'token': inputs.?token, ?'name': inputs.?name}"
+            - { name: refund, value: !cel "steps.created.result.created" }
+          finally:
+            - name: giveBack
+              if: !cel "steps.refund.result"
+              then: [{ name: returned, invoke: !ref addressBudget, inputs: { op: refund, address: !cel "inputs.address" } }]
+      outputs: !cel "steps.created.result"
+  - !if
+    metadata: { name: signUpRoute }
+    if: !cel "has(self.realm.signUp) && !has(self.realm.email)"
+    then:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [username, password, address]
+          properties:
+            username: { type: string }
+            password: { type: string, x-telo-sensitive: true }
+            userAgent: { type: [string, "null"] }
+            address: { type: string }
+      steps:
+        - { name: reserved, invoke: !ref addressBudget, inputs: { op: reserve, address: !cel "inputs.address" } }
+        - { name: refund, value: true }
+        - name: attempt
+          try:
+            - { name: signedUp, invoke: !ref signUp, inputs: !cel "inputs" }
+            - { name: refund, value: false }
+          finally:
+            - name: giveBack
+              if: !cel "steps.refund.result"
+              then: [{ name: returned, invoke: !ref addressBudget, inputs: { op: refund, address: !cel "inputs.address" } }]
+      outputs: !cel "steps.signedUp.result"
+  - !if
+    metadata: { name: requestSignUpRoute }
+    if: !cel "has(self.realm.signUp) && has(self.realm.email)"
+    then:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [email, lang, address]
+          properties:
+            email: { type: string }
+            lang: { type: [string, "null"] }
+            address: { type: string }
+      steps:
+        - { name: reserved, invoke: !ref addressBudget, inputs: { op: reserve, address: !cel "inputs.address" } }
+        - { name: refund, value: true }
+        - name: attempt
+          try:
+            - { name: requested, invoke: !ref requestSignUp, inputs: { email: !cel "inputs.email", lang: !cel "inputs.lang" } }
+            - { name: refund, value: false }
+          finally:
+            - name: giveBack
+              if: !cel "steps.refund.result"
+              then: [{ name: returned, invoke: !ref addressBudget, inputs: { op: refund, address: !cel "inputs.address" } }]
+      outputs: !cel "steps.requested.result"
+  - !if
+    metadata: { name: resetRequestRoute }
+    if: !cel "has(self.realm.email)"
+    then:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [email, lang, address]
+          properties:
+            email: { type: string }
+            lang: { type: [string, "null"] }
+            address: { type: string }
+      steps:
+        - { name: reserved, invoke: !ref addressBudget, inputs: { op: reserve, address: !cel "inputs.address" } }
+        - { name: refund, value: true }
+        - name: attempt
+          try:
+            - { name: requested, invoke: !ref requestPasswordReset, inputs: { email: !cel "inputs.email", lang: !cel "inputs.lang" } }
+            - { name: refund, value: false }
+          finally:
+            - name: giveBack
+              if: !cel "steps.refund.result"
+              then: [{ name: returned, invoke: !ref addressBudget, inputs: { op: refund, address: !cel "inputs.address" } }]
+      outputs: !cel "steps.requested.result"
+  - kind: Http.Api
+    metadata: { name: api }
+    # Each code a route can raise has an entry, so the server's own 401, 403 and 429 pass by.
+    catches:
+      - when: !cel "error.code == 'ERR_ACCOUNTS_UI_BUDGET_SPENT'"
+        status: 429
+        headers: { Retry-After: !cel "string(error.data.retryAfter)" }
+        content:
+          application/problem+json:
+            body: !cel "Self.refusal(429, 'Too Many Requests', I18n.translate('Too many attempts. Try again later.', request.lang), 'throttled')"
+      - when: !cel "error.code == 'ERR_INPUT_INVALID'"
+        status: 400
+        content: { application/problem+json: { body: !cel "Self.invalidBody(problem, request.lang)" } }
+      - when: !cel "error.code == 'ERR_PASSWORD_TOO_LONG'"
+        status: 400
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(400, 'Bad Request', I18n.translate('This password is too long. Choose a shorter one.', request.lang), problem.code, null)"
+      - when: !cel "error.code == 'ERR_IDENTITY_USER_NOT_FOUND'"
+        status: 404
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(404, 'Not Found', I18n.translate('This person no longer exists.', request.lang), problem.code, null)"
+      - when: !cel "error.code == 'ERR_IDENTITY_IDENTIFIER_EXISTS'"
+        status: 409
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(409, 'Conflict', I18n.translate('Somebody already signs in with this name or address.', request.lang), problem.code, null)"
+      - when: !cel "error.code in ['ERR_IDENTITY_STORE_INCONSISTENT', 'ERR_SESSION_STORE_INCONSISTENT', 'ERR_CRYPTO_UNSUPPORTED_HASH']"
+        status: 500
+        content: { application/problem+json: {} }
+      - when: !cel "error.code in ['ERR_IDENTITY_STORE_UNAVAILABLE', 'ERR_IDENTITY_STORE_ABI_UNSUPPORTED', 'ERR_SESSION_STORE_UNAVAILABLE', 'ERR_SESSION_CONTENDED', 'ERR_ONE_TIME_STORE_UNAVAILABLE']"
+        status: 503
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('This is not possible right now. Try again later.', request.lang), problem.code, null)"
+      - !if
+        if: !cel "has(self.realm.email) || (has(self.realm.administration) && has(self.realm.administration.setup) && has(self.realm.administration.setup.firstRun))"
+        then:
+          when: !cel "error.code == 'ERR_ONE_TIME_CONTENDED'"
+          status: 503
+          content:
+            application/problem+json:
+              body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('This is not possible right now. Try again later.', request.lang), problem.code, null)"
+      - !if
+        if: !cel "has(self.realm.administration)"
+        then:
+          when: !cel "error.code == 'ERR_AUTHZ_LOOKUP_UNAVAILABLE'"
+          status: 503
+          content:
+            application/problem+json:
+              body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('This is not possible right now. Try again later.', request.lang), problem.code, null)"
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.administration.setup) && has(self.realm.administration.setup.firstRun)"
+        then:
+          when: !cel "error.code == 'ERR_AUTHZ_STORE_UNAVAILABLE'"
+          status: 503
+          content:
+            application/problem+json:
+              body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('This is not possible right now. Try again later.', request.lang), problem.code, null)"
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.administration.setup) && has(self.realm.administration.setup.firstRun)"
+        then:
+          when: !cel "error.code == 'ERR_AUTHZ_STORE_INCONSISTENT'"
+          status: 500
+          content: { application/problem+json: {} }
+    routes:
+      - request: { method: GET, path: /session }
+        authentication: { anonymous: allow, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+        handler: !ref currentSession
+        inputs: { subject: !cel "request.principal == null ? null : request.principal.subject" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+        catches:
+          # The handler raises again whatever is not a gone user, a failure with no code included.
+          - when: !cel "error.code == 'INTERNAL_ERROR'"
+            status: 500
+            content: { application/problem+json: {} }
+          # A dead cookie is nobody, and is dropped.
+          - when: !cel "error.code == 'ERR_HTTP_UNAUTHENTICATED'"
+            status: 200
+            cookies: [{ cookie: !cel "self.cookie", maxAge: 0s }]
+            content: { application/json: { body: { user: null, permissions: [] } } }
+      - request: { method: GET, path: /continue }
+        returns:
+          - status: 302
+            headers: { Location: !cel "self.returnTo" }
+      - request:
+          method: POST
+          path: /sign-in
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [identifier, password]
+              properties:
+                identifier: { type: string }
+                password: { type: string }
+                persistent: { type: boolean }
+        handler: !ref signInRoute
+        inputs: !cel >-
+          {'identifier': request.body.identifier, 'password': request.body.password,
+           ?'persistent': request.body.?persistent,
+           'userAgent': request.headers[?'user-agent'].orValue(null), 'address': request.ip}
+        returns:
+          - status: 204
+            when: !cel "result.signedIn"
+            cookies: [{ cookie: !cel "self.cookie", value: !cel "result.token", expires: !cel "result.cookieExpiresAt" }]
+          - status: 429
+            when: !cel "result.reason == 'throttled'"
+            content:
+              application/problem+json:
+                body: !cel "Self.refusal(429, 'Too Many Requests', I18n.translate('Too many attempts. Try again later.', request.lang), 'throttled')"
+          - status: 400
+            content:
+              application/problem+json:
+                body: !cel >-
+                  Self.refusal(400, 'Bad Request',
+                    result.reason == 'disabled'
+                      ? I18n.translate('This account is disabled.', request.lang)
+                      : I18n.translate('The name or the password is not right.', request.lang),
+                    result.reason)
+      - request: { method: POST, path: /sign-out }
+        authentication: { anonymous: deny, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+        handler: !ref endSession
+        inputs: { sessionId: !cel "Self.sessionOf(request.principal)", subject: !cel "Self.subjectOf(request.principal)" }
+        returns:
+          - status: 204
+            cookies: [{ cookie: !cel "self.cookie", maxAge: 0s }]
+        catches:
+          - when: !cel "error.code == 'ERR_HTTP_UNAUTHENTICATED'"
+            status: 204
+            cookies: [{ cookie: !cel "self.cookie", maxAge: 0s }]
+      - !if
+        if: !cel "has(self.realm.signUp) && !has(self.realm.email)"
+        then:
+          request:
+            method: POST
+            path: /sign-up
+            schema:
+              body:
+                type: object
+                additionalProperties: false
+                required: [username, password]
+                properties: { username: { type: string }, password: { type: string } }
+          handler: !ref signUpRoute
+          inputs: !cel >-
+            {'username': request.body.username, 'password': request.body.password,
+             'userAgent': request.headers[?'user-agent'].orValue(null), 'address': request.ip}
+          returns:
+            - status: 204
+              when: !cel "result.signedIn"
+              cookies: [{ cookie: !cel "self.cookie", value: !cel "result.token", expires: !cel "result.cookieExpiresAt" }]
+            - status: 400
+              content:
+                application/problem+json:
+                  body: !cel >-
+                    Self.refusal(400, 'Bad Request',
+                      result.reason == 'usernameTaken'
+                        ? I18n.translate('Somebody already uses this name. Choose another one.', request.lang)
+                        : I18n.translate('You cannot sign up here with this name or address.', request.lang),
+                      result.reason)
+      - !if
+        if: !cel "has(self.realm.signUp) && has(self.realm.email)"
+        then:
+          request:
+            method: POST
+            path: /sign-up
+            schema:
+              body: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string } } }
+          handler: !ref requestSignUpRoute
+          inputs: { email: !cel "request.body.email", lang: !cel "request.lang", address: !cel "request.ip" }
+          returns:
+            - status: 204
+              when: !cel "result.accepted"
+            - status: 400
+              content:
+                application/problem+json:
+                  body: !cel "Self.refusal(400, 'Bad Request', I18n.translate('You cannot sign up here with this name or address.', request.lang), 'notAdmitted')"
+      - !if
+        if: !cel "has(self.realm.signUp) && has(self.realm.email)"
+        then:
+          request:
+            method: POST
+            path: /sign-up/complete
+            schema:
+              body:
+                type: object
+                additionalProperties: false
+                required: [token, password]
+                properties:
+                  token: { type: string }
+                  password: { type: string }
+                  name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+          handler: !ref completeSignUp
+          inputs: !cel >-
+            {'token': request.body.token, 'password': request.body.password, ?'name': request.body.?name,
+             'userAgent': request.headers[?'user-agent'].orValue(null), 'address': request.ip}
+          returns:
+            - status: 204
+              when: !cel "result.signedIn"
+              cookies: [{ cookie: !cel "self.cookie", value: !cel "result.token", expires: !cel "result.cookieExpiresAt" }]
+            - status: 400
+              content:
+                application/problem+json:
+                  body: !cel "Self.refusal(400, 'Bad Request', I18n.translate('This link no longer works. Ask for a new one.', request.lang), 'linkInvalid')"
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+        then:
+          request:
+            method: POST
+            path: /invitation/accept
+            schema:
+              body:
+                type: object
+                additionalProperties: false
+                required: [token, password]
+                properties:
+                  token: { type: string }
+                  password: { type: string }
+                  name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+          handler: !ref acceptInvitation
+          inputs: !cel >-
+            {'token': request.body.token, 'password': request.body.password, ?'name': request.body.?name,
+             'userAgent': request.headers[?'user-agent'].orValue(null), 'address': request.ip}
+          returns:
+            - status: 204
+              when: !cel "result.signedIn"
+              cookies: [{ cookie: !cel "self.cookie", value: !cel "result.token", expires: !cel "result.cookieExpiresAt" }]
+            - status: 400
+              content:
+                application/problem+json:
+                  body: !cel "Self.refusal(400, 'Bad Request', I18n.translate('This invitation no longer works. Ask whoever sent it for a new one.', request.lang), 'linkInvalid')"
+      - !if
+        if: !cel "has(self.realm.email)"
+        then:
+          request:
+            method: POST
+            path: /password/reset-request
+            schema:
+              body: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string } } }
+          handler: !ref resetRequestRoute
+          inputs: { email: !cel "request.body.email", lang: !cel "request.lang", address: !cel "request.ip" }
+          returns: [{ status: 204 }]
+      - !if
+        if: !cel "has(self.realm.email)"
+        then:
+          request:
+            method: POST
+            path: /password/reset
+            schema:
+              body:
+                type: object
+                additionalProperties: false
+                required: [token, password]
+                properties: { token: { type: string }, password: { type: string } }
+          handler: !ref resetPassword
+          inputs: !cel "request.body"
+          returns:
+            - status: 204
+              when: !cel "result.reset"
+            - status: 400
+              content:
+                application/problem+json:
+                  body: !cel "Self.refusal(400, 'Bad Request', I18n.translate('This link no longer works. Ask for a new one.', request.lang), 'linkInvalid')"
+      - !if
+        if: !cel "has(self.realm.email)"
+        then:
+          request:
+            method: POST
+            path: /email/confirm
+            schema:
+              body: { type: object, additionalProperties: false, required: [token], properties: { token: { type: string } } }
+          handler: !ref confirmEmail
+          inputs: !cel "request.body"
+          returns:
+            - status: 204
+              when: !cel "result.confirmed"
+            - status: 400
+              content:
+                application/problem+json:
+                  body: !cel >-
+                    Self.refusal(400, 'Bad Request',
+                      result.reason == 'emailTaken'
+                        ? I18n.translate('Somebody already signs in with this address.', request.lang)
+                        : I18n.translate('This link no longer works. Ask for a new one.', request.lang),
+                      result.reason)
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.administration.setup) && has(self.realm.administration.setup.firstRun)"
+        then:
+          request: { method: GET, path: /setup }
+          handler: !ref getSetupStatus
+          inputs: {}
+          returns:
+            - status: 200
+              content: { application/json: { body: { open: !cel "result.open" } } }
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.administration.setup) && has(self.realm.administration.setup.firstRun)"
+        then:
+          request:
+            method: POST
+            path: /setup
+            schema:
+              body: !if
+                if: !cel "has(self.realm.administration.setup.firstRun.token)"
+                then:
+                  type: object
+                  additionalProperties: false
+                  required: [identifier, password, token]
+                  properties:
+                    identifier: { type: string }
+                    password: { type: string }
+                    name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+                    token: { type: string }
+                else:
+                  type: object
+                  additionalProperties: false
+                  required: [identifier, password]
+                  properties:
+                    identifier: { type: string }
+                    password: { type: string }
+                    name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+          handler: !ref setupRoute
+          inputs: !if
+            if: !cel "has(self.realm.administration.setup.firstRun.token)"
+            then: !cel >-
+              {'identifier': request.body.identifier, 'password': request.body.password,
+               'token': request.body.token, ?'name': request.body.?name, 'address': request.ip}
+            else: !cel >-
+              {'identifier': request.body.identifier, 'password': request.body.password,
+               ?'name': request.body.?name, 'address': request.ip}
+          returns:
+            - status: 204
+              when: !cel "result.created"
+            - status: 400
+              content:
+                application/problem+json:
+                  body: !cel >-
+                    Self.refusal(400, 'Bad Request',
+                      result.reason == 'tokenMismatch'
+                        ? I18n.translate('The setup token is not right.', request.lang)
+                        : result.reason == 'roleHeld'
+                          ? I18n.translate('Setup is closed: this application has its administrator.', request.lang)
+                          : I18n.translate('This name is already in use. Choose another one.', request.lang),
+                      result.reason)
+      - request: { method: GET, path: /profile }
+        authentication: { anonymous: deny, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+        handler: !ref getUser
+        inputs: { subject: !cel "Self.subjectOf(request.principal)" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - request:
+          method: PATCH
+          path: /profile
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              properties: { name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" } }
+        authentication: { anonymous: deny, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+        handler: !ref updateUser
+        inputs: !cel "{'subject': Self.subjectOf(request.principal), ?'name': request.body.?name}"
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+      - !if
+        if: !cel "has(self.realm.email)"
+        then:
+          request:
+            method: POST
+            path: /email/change
+            schema:
+              body: { type: object, additionalProperties: false, required: [email, currentPassword], properties: { email: { type: string }, currentPassword: { type: string } } }
+          authentication: { anonymous: deny, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+          handler: !ref requestEmailChange
+          inputs: { subject: !cel "Self.subjectOf(request.principal)", email: !cel "request.body.email", currentPassword: !cel "request.body.currentPassword", lang: !cel "request.lang" }
+          returns:
+            - status: 204
+              when: !cel "result.accepted"
+            - status: 429
+              when: !cel "result.reason == 'throttled'"
+              content:
+                application/problem+json:
+                  body: !cel "Self.refusal(429, 'Too Many Requests', I18n.translate('Too many attempts. Try again later.', request.lang), 'throttled')"
+            - status: 400
+              content:
+                application/problem+json:
+                  body: !cel "Self.refusal(400, 'Bad Request', I18n.translate('The current password is not right.', request.lang), 'mismatch')"
+      - request:
+          method: POST
+          path: /password/change
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties: { currentPassword: { type: string }, newPassword: { type: string } }
+        authentication: { anonymous: deny, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+        handler: !ref changePassword
+        inputs:
+          subject: !cel "Self.subjectOf(request.principal)"
+          sessionId: !cel "Self.sessionOf(request.principal)"
+          currentPassword: !cel "request.body.currentPassword"
+          newPassword: !cel "request.body.newPassword"
+        returns:
+          - status: 204
+            when: !cel "result.changed"
+          - status: 429
+            when: !cel "result.reason == 'throttled'"
+            content:
+              application/problem+json:
+                body: !cel "Self.refusal(429, 'Too Many Requests', I18n.translate('Too many attempts. Try again later.', request.lang), 'throttled')"
+          - status: 400
+            content:
+              application/problem+json:
+                body: !cel "Self.refusal(400, 'Bad Request', I18n.translate('The current password is not right.', request.lang), 'mismatch')"
+      - request: { method: GET, path: /sessions }
+        authentication: { anonymous: deny, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+        handler: !ref listSessions
+        inputs: { subject: !cel "Self.subjectOf(request.principal)" }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  sessions: !cel >-
+                    result.sessions.map(s, {'id': s.id, 'createdAt': s.createdAt, 'lastSeenAt': s.lastSeenAt,
+                      'userAgent': s.userAgent, 'address': s.address, 'current': s.id == Self.sessionOf(request.principal)})
+      - request:
+          method: DELETE
+          path: "/sessions/{id}"
+          schema:
+            params: { type: object, properties: { id: { type: string, pattern: "^ses_[0-9A-Za-z]{22}$" } } }
+        authentication: { anonymous: deny, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+        handler: !ref endSession
+        inputs: { sessionId: !cel "request.params.id", subject: !cel "Self.subjectOf(request.principal)" }
+        returns:
+          - status: 204
+            when: !cel "request.params.id == Self.sessionOf(request.principal)"
+            cookies: [{ cookie: !cel "self.cookie", maxAge: 0s }]
+          - { status: 204 }
+      - request: { method: POST, path: /sessions/end-others }
+        authentication: { anonymous: deny, verifiers: [{ verifier: !ref verifier, from: !ref fromCookie }] }
+        handler: !ref endSessions
+        inputs: { subject: !cel "Self.subjectOf(request.principal)", except: !cel "Self.sessionOf(request.principal)" }
+        returns: [{ status: 204 }]
+      # Public, and outside the address budget: it tells only what a refused sign-up tells anyone.
+      - request: { method: GET, path: /password/policy }
+        handler: !ref getPasswordPolicy
+        inputs: {}
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+---
+kind: Telo.Definition
+metadata:
+  name: UserAdminApi
+  description: >-
+    Serves user management as JSON below the path it is mounted at: list, search
+    and read users, create, change, disable and delete them, set a password, sign
+    them out, and list, send and revoke invitations. Reading needs `users.read`
+    and changing `users.manage`, and nobody changes somebody holding more than
+    they do.
+extends: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [realm]
+  examples:
+    - { realm: !ref realm }
+  properties:
+    realm:
+      title: Realm
+      description: >-
+        The accounts administered. Its `administration.policy` declares
+        `users.read` and `users.manage`.
+      x-telo-ref: { kind: Accounts.Realm, use: dependency }
+mount: !ref api
+resources:
+  - { kind: Authz.GetEffectivePermissions, metadata: { name: getEffectivePermissions }, policy: !cel "self.realm.administration.policy" }
+  - { kind: Identity.ListUsers, metadata: { name: listUsers }, store: !cel "self.realm.users" }
+  - { kind: Identity.GetUser, metadata: { name: getUser }, store: !cel "self.realm.users" }
+  - { kind: Accounts.CreateUser, metadata: { name: createUser }, realm: !cel "self.realm" }
+  - { kind: Accounts.UpdateUser, metadata: { name: updateUser }, realm: !cel "self.realm" }
+  - { kind: Accounts.SetUserPassword, metadata: { name: setPassword }, realm: !cel "self.realm" }
+  - { kind: Accounts.GetPasswordPolicy, metadata: { name: getPasswordPolicy }, realm: !cel "self.realm" }
+  - { kind: Accounts.DeleteUser, metadata: { name: deleteUser }, realm: !cel "self.realm" }
+  - { kind: Accounts.EndUserSessions, metadata: { name: endSessions }, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: sendInvitation }
+    if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+    then: { kind: Accounts.SendInvitation, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: listInvitations }
+    if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+    then: { kind: Accounts.ListInvitations, realm: !cel "self.realm" }
+  - !if
+    metadata: { name: revokeInvitation }
+    if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+    then: { kind: Accounts.RevokeInvitation, realm: !cel "self.realm" }
+  - kind: Telo.Sequence
+    metadata: { name: removeRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [subject, by]
+        properties: { subject: { type: string }, by: { $ref: "telo:Authz/Actor" } }
+    throws:
+      codes:
+        ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject." }
+    steps:
+      - { name: removed, invoke: !ref deleteUser, inputs: !cel "inputs" }
+      - name: gone
+        if: !cel "!steps.removed.result.deleted"
+        then:
+          - name: refused
+            throw: { code: ERR_IDENTITY_USER_NOT_FOUND, message: !interpolate "the store holds no user '${{ inputs.subject }}'" }
+  - kind: Http.Api
+    metadata: { name: api }
+    # Each code a route can raise has an entry, so the server's own 401, 403 and 429 pass by.
+    catches:
+      - when: !cel "error.code == 'ERR_INPUT_INVALID'"
+        status: 400
+        content: { application/problem+json: { body: !cel "Self.invalidBody(problem, request.lang)" } }
+      - when: !cel "error.code == 'ERR_PASSWORD_TOO_LONG'"
+        status: 400
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(400, 'Bad Request', I18n.translate('This password is too long. Choose a shorter one.', request.lang), problem.code, null)"
+      - when: !cel "error.code == 'ERR_IDENTITY_CURSOR_INVALID'"
+        status: 400
+        content: { application/problem+json: {} }
+      - when: !cel "error.code == 'ERR_ACCOUNTS_PERMISSION_NOT_HELD'"
+        status: 403
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(403, 'Forbidden', I18n.translate('This person holds permissions you do not.', request.lang), problem.code, problem.data)"
+      - when: !cel "error.code == 'ERR_ACCOUNTS_SELF_LOCKOUT'"
+        status: 403
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(403, 'Forbidden', I18n.translate('You cannot disable or delete your own account.', request.lang), problem.code, null)"
+      - when: !cel "error.code == 'ERR_IDENTITY_USER_NOT_FOUND'"
+        status: 404
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(404, 'Not Found', I18n.translate('This person no longer exists.', request.lang), problem.code, null)"
+      - when: !cel "error.code == 'ERR_IDENTITY_IDENTIFIER_EXISTS'"
+        status: 409
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(409, 'Conflict', I18n.translate('Somebody already signs in with this name or address.', request.lang), problem.code, null)"
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+        then:
+          when: !cel "error.code == 'ERR_ACCOUNTS_INVITATION_NOT_FOUND'"
+          status: 404
+          content:
+            application/problem+json:
+              body: !cel "Self.problem(404, 'Not Found', I18n.translate('This invitation is no longer open. Reload the page.', request.lang), problem.code, null)"
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+        then:
+          when: !cel "error.code in ['ERR_MAIL_REJECTED', 'ERR_MAIL_NOT_SENT', 'ERR_MAIL_UNAVAILABLE']"
+          status: 503
+          content:
+            application/problem+json:
+              body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('The invitation may not have been sent. Check the address and invite again.', request.lang), problem.code, null)"
+      - when: !cel "error.code in ['ERR_IDENTITY_STORE_INCONSISTENT', 'ERR_AUTHZ_STORE_INCONSISTENT']"
+        status: 500
+        content: { application/problem+json: {} }
+      - when: !cel "error.code in ['ERR_IDENTITY_STORE_UNAVAILABLE', 'ERR_IDENTITY_STORE_ABI_UNSUPPORTED', 'ERR_SESSION_STORE_UNAVAILABLE', 'ERR_SESSION_CONTENDED', 'ERR_AUTHZ_LOOKUP_UNAVAILABLE', 'ERR_AUTHZ_STORE_UNAVAILABLE']"
+        status: 503
+        content:
+          application/problem+json:
+            body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('This is not possible right now. Try again later.', request.lang), problem.code, null)"
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+        then:
+          when: !cel "error.code in ['ERR_ONE_TIME_STORE_UNAVAILABLE', 'ERR_ONE_TIME_CONTENDED']"
+          status: 503
+          content:
+            application/problem+json:
+              body: !cel "Self.problem(503, 'Service Unavailable', I18n.translate('This is not possible right now. Try again later.', request.lang), problem.code, null)"
+    routes:
+      - request:
+          method: GET
+          path: /
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              properties:
+                search: { type: string, maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+                disabled: { type: boolean }
+                sort: { type: string, enum: [identifier, -identifier, name, -name, createdAt, -createdAt] }
+                limit: { type: integer, minimum: 1, maximum: 1000 }
+                cursor: { type: string }
+        authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.read } }
+        handler: !ref listUsers
+        inputs: !cel >-
+          {?'search': request.query.?search, ?'disabled': request.query.?disabled,
+           ?'limit': request.query.?limit, ?'cursor': request.query.?cursor,
+           ?'sort': 'sort' in request.query
+             ? optional.of({'by': replace(request.query.sort, '-', ''),
+                 'direction': request.query.sort.startsWith('-') ? 'descending' : 'ascending'})
+             : optional.none()}
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.users.map(u, Self.userRow(u))"
+                  total: !cel "result.total"
+                  next: !cel "result.next"
+      - request:
+          method: POST
+          path: /
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              required: [identifier, password]
+              properties:
+                identifier: { type: string }
+                password: { type: string }
+                name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+        authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.manage } }
+        handler: !ref createUser
+        inputs: !cel >-
+          {'identifier': request.body.identifier, 'password': request.body.password,
+           ?'name': request.body.?name, 'by': Self.actorOf(request.principal)}
+        returns:
+          - status: 201
+            content: { application/json: { body: !cel "Self.userRow(result)" } }
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+        then:
+          request:
+            method: GET
+            path: /invitations
+            schema:
+              query:
+                type: object
+                additionalProperties: false
+                properties:
+                  search: { type: string, maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+                  expired: { type: boolean }
+                  sort: { type: string, enum: [email, -email, name, -name, sentAt, -sentAt] }
+                  limit: { type: integer, minimum: 1, maximum: 1000 }
+                  cursor: { type: string }
+          authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.read } }
+          handler: !ref listInvitations
+          inputs: !cel >-
+            {?'search': request.query.?search, ?'expired': request.query.?expired,
+             ?'limit': request.query.?limit, ?'cursor': request.query.?cursor,
+             ?'sort': 'sort' in request.query
+               ? optional.of({'by': replace(request.query.sort, '-', ''),
+                   'direction': request.query.sort.startsWith('-') ? 'descending' : 'ascending'})
+               : optional.none()}
+          returns:
+            - status: 200
+              content:
+                application/json:
+                  body: { rows: !cel "result.invitations", total: !cel "result.total", next: !cel "result.next" }
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+        then:
+          request:
+            method: POST
+            path: /invitations
+            schema:
+              body:
+                type: object
+                additionalProperties: false
+                required: [email]
+                properties:
+                  email: { type: string }
+                  name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+          authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.manage } }
+          handler: !ref sendInvitation
+          inputs: !cel >-
+            {'email': request.body.email, ?'name': request.body.?name, 'lang': request.lang,
+             'by': Self.actorOf(request.principal)}
+          returns:
+            - status: 201
+              content: { application/json: { body: !cel "result" } }
+      - !if
+        if: !cel "has(self.realm.administration) && has(self.realm.email) && has(self.realm.email.invitations)"
+        then:
+          request:
+            method: DELETE
+            path: "/invitations/{id}"
+            schema:
+              params: { type: object, properties: { id: { type: string, pattern: "^inv_[0-9A-Za-z]{22}$" } } }
+          authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.manage } }
+          handler: !ref revokeInvitation
+          inputs: { id: !cel "request.params.id", by: !cel "Self.actorOf(request.principal)" }
+          returns: [{ status: 204 }]
+      - request: { method: GET, path: "/{subject}" }
+        authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.read } }
+        handler: !ref getUser
+        inputs: { subject: !cel "request.params.subject" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "Self.userRow(result)" } }
+      - request:
+          method: PATCH
+          path: "/{subject}"
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              properties:
+                identifier: { type: string }
+                name: { type: [string, "null"], maxLength: 256, pattern: "^[^\\p{Cc}]*$" }
+                disabled: { type: boolean }
+        authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.manage } }
+        handler: !ref updateUser
+        inputs: !cel >-
+          {'subject': request.params.subject, ?'identifier': request.body.?identifier,
+           ?'name': request.body.?name, ?'disabled': request.body.?disabled,
+           'by': Self.actorOf(request.principal)}
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "Self.userRow(result)" } }
+      - request: { method: DELETE, path: "/{subject}" }
+        authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.manage } }
+        handler: !ref removeRoute
+        inputs: { subject: !cel "request.params.subject", by: !cel "Self.actorOf(request.principal)" }
+        returns: [{ status: 204 }]
+      - request:
+          method: PUT
+          path: "/{subject}/password"
+          schema:
+            body: { type: object, additionalProperties: false, required: [password], properties: { password: { type: string } } }
+        authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.manage } }
+        handler: !ref setPassword
+        inputs: { subject: !cel "request.params.subject", password: !cel "request.body.password", by: !cel "Self.actorOf(request.principal)" }
+        returns: [{ status: 204 }]
+      - request: { method: DELETE, path: "/{subject}/sessions" }
+        authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.manage } }
+        handler: !ref endSessions
+        inputs: { subject: !cel "request.params.subject", by: !cel "Self.actorOf(request.principal)" }
+        returns: [{ status: 204 }]
+      # Asks for no permission; somebody nobody authenticated holds none.
+      - request: { method: GET, path: /-/effective-permissions }
+        handler: !ref getEffectivePermissions
+        inputs: !cel "Self.actorOf(request.principal)"
+        returns:
+          - status: 200
+            content: { application/json: { body: { permissions: !cel "request.principal == null ? [] : result.permissions" } } }
+      - request: { method: GET, path: /-/password-policy }
+        authorization: { policy: !cel "self.realm.administration.policy", inputs: { action: users.manage } }
+        handler: !ref getPasswordPolicy
+        inputs: {}
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "result" } }
+---
+kind: Telo.Definition
+metadata:
+  name: SignInForm
+  description: >-
+    A form signing somebody in with their name or address and password, with
+    "Remember me" where the sessions offer it. A success reloads the application.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account }
+  properties:
+    api:
+      title: API
+      description: The account API the form calls.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
+  - kind: Ui.Form
+    metadata: { name: signIn }
+    model: !ref SignInEntry
+    unsaved: discard
+    afterSubmit: keep
+    fields:
+      - { kind: Ui.InputField, property: identifier, autocomplete: username }
+      - { kind: Ui.InputField, property: password, autocomplete: current-password }
+      - !if
+        if: !cel "has(self.api.realm.sessions.persistent)"
+        then: { kind: Ui.InputField, property: persistent }
+    onSubmit:
+      label: Sign in
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref SignInEntry
+        url: !cel "self.basePath + '/sign-in'"
+      inputs: { identifier: !cel "values.identifier", password: !cel "values.password", persistent: !cel "values.persistent" }
+      failure: { kind: Ui.Value, value: !cel "error.message" }
+    onSuccess:
+      - { kind: Self.Continue, basePath: !cel "self.basePath" }
+  - kind: Ui.View
+    metadata: { name: view }
+    content: { kind: Ui.Stack, children: [!ref signIn] }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: SignUpForm
+  description: >-
+    A form creating one's own account: by an address that is mailed a link where
+    the realm sends mail, else under a username with a password.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account }
+  properties:
+    api:
+      title: API
+      description: The account API the form calls.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.signUp)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &signUpMissing "AccountsUi.SignUpForm needs `signUp` on the realm of its `api`, which has none."
+resources:
+  - !if
+    metadata: { name: signUpBlock }
+    if: !cel "!has(self.api.realm.signUp)"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *signUpMissing
+  - !if
+    metadata: { name: signUp }
+    if: !cel "has(self.api.realm.email)"
+    then:
+      kind: Ui.Form
+      model: !ref AddressEntry
+      unsaved: discard
+      afterSubmit: keep
+      fields:
+        - { kind: Ui.InputField, property: email, autocomplete: email }
+      onSubmit:
+        label: Sign up
+        mutation:
+          kind: Ui.Mutation
+          inputModel: !ref AddressEntry
+          url: !cel "self.basePath + '/sign-up'"
+        inputs: { email: !cel "values.email" }
+        result: { kind: Ui.Text, text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again." }
+        failure: { kind: Ui.Value, value: !cel "error.message" }
+    else:
+      kind: Ui.Form
+      model: !ref UsernameSignUpEntry
+      unsaved: discard
+      afterSubmit: keep
+      fields:
+        - { kind: Ui.InputField, property: username, autocomplete: username }
+        - { kind: Ui.InputField, property: password, autocomplete: new-password }
+      onSubmit:
+        label: Sign up
+        mutation:
+          kind: Ui.Mutation
+          inputModel: !ref UsernameSignUpEntry
+          url: !cel "self.basePath + '/sign-up'"
+        inputs: { username: !cel "values.username", password: !cel "values.password" }
+        failure: { kind: Ui.Value, value: !cel "error.message" }
+      onSuccess:
+        - { kind: Self.Continue, basePath: !cel "self.basePath" }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - !if
+          if: !cel "!has(self.api.realm.email)"
+          then: { kind: Self.PasswordPolicyNote, url: !cel "self.basePath + '/password/policy'" }
+        - !ref signUp
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: ForgotPasswordForm
+  description: >-
+    A form mailing a link to set a new password. It answers alike whether or not
+    the address has an account.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account }
+  properties:
+    api:
+      title: API
+      description: The account API the form calls.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.email)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &forgotMissing "AccountsUi.ForgotPasswordForm needs `email` on the realm of its `api`, which has none."
+resources:
+  - !if
+    metadata: { name: emailBlock }
+    if: !cel "!has(self.api.realm.email)"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *forgotMissing
+  - kind: Ui.Form
+    metadata: { name: forgot }
+    model: !ref AddressEntry
+    unsaved: discard
+    afterSubmit: keep
+    fields:
+      - { kind: Ui.InputField, property: email, autocomplete: email }
+    onSubmit:
+      label: Send the link
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref AddressEntry
+        url: !cel "self.basePath + '/password/reset-request'"
+      inputs: { email: !cel "values.email" }
+      result: { kind: Ui.Text, text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again." }
+      failure: { kind: Ui.Value, value: !cel "error.message" }
+  - kind: Ui.View
+    metadata: { name: view }
+    content: { kind: Ui.Stack, children: [!ref forgot] }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: SetupForm
+  description: >-
+    The first-run form creating the first administrator, with the setup token
+    where the realm asks for one. It says setup is closed once an administrator exists, and signs nobody in.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account }
+  properties:
+    api:
+      title: API
+      description: The account API the form calls.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.administration) && has(self.api.realm.administration.setup) && has(self.api.realm.administration.setup.firstRun)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &setupMissing "AccountsUi.SetupForm needs `administration.setup.firstRun` on the realm of its `api`, which has none."
+resources:
+  - !if
+    metadata: { name: setupBlock }
+    if: !cel "!(has(self.api.realm.administration) && has(self.api.realm.administration.setup) && has(self.api.realm.administration.setup.firstRun))"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *setupMissing
+  - kind: Ui.Form
+    metadata: { name: setup }
+    model: !if
+      if: !cel "has(self.api.realm.administration) && has(self.api.realm.administration.setup) && has(self.api.realm.administration.setup.firstRun) && has(self.api.realm.administration.setup.firstRun.token)"
+      then: !ref SetupTokenEntry
+      else: !ref SetupEntry
+    unsaved: discard
+    afterSubmit: keep
+    fields:
+      - !if
+        if: !cel "has(self.api.realm.administration) && has(self.api.realm.administration.setup) && has(self.api.realm.administration.setup.firstRun) && has(self.api.realm.administration.setup.firstRun.token)"
+        then: token
+      - { kind: Ui.InputField, property: identifier, autocomplete: username }
+      - { kind: Ui.InputField, property: name, autocomplete: name }
+      - { kind: Ui.InputField, property: password, autocomplete: new-password }
+    onSubmit:
+      label: Create the administrator
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !if
+          if: !cel "has(self.api.realm.administration) && has(self.api.realm.administration.setup) && has(self.api.realm.administration.setup.firstRun) && has(self.api.realm.administration.setup.firstRun.token)"
+          then: !ref SetupTokenEntry
+          else: !ref SetupEntry
+        url: !cel "self.basePath + '/setup'"
+      inputs:
+        token: !if
+          if: !cel "has(self.api.realm.administration) && has(self.api.realm.administration.setup) && has(self.api.realm.administration.setup.firstRun) && has(self.api.realm.administration.setup.firstRun.token)"
+          then: !cel "values.token"
+        identifier: !cel "values.identifier"
+        name: !cel "values.name"
+        password: !cel "values.password"
+      failure: { kind: Ui.Value, value: !cel "error.message" }
+    onSuccess:
+      - { kind: Ui.Toast, text: The administrator is created. }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.QueryView
+      query: { kind: Ui.Query, model: !ref SetupStatus, url: !cel "self.basePath + '/setup'" }
+      content:
+        - { kind: Ui.Stack, visible: !cel "data.open", children: [{ kind: Self.PasswordPolicyNote, url: !cel "self.basePath + '/password/policy'" }, !ref setup] }
+        - { kind: Ui.Text, text: "Setup is closed: this application has its administrator.", visible: !cel "!data.open" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: Profile
+  description: >-
+    The signed-in person's name to change, their address where the realm sends
+    mail, and a button signing them out.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account }
+  properties:
+    api:
+      title: API
+      description: The account API the screen reads and writes.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
+  - kind: DataModel.Collection
+    metadata: { name: profileCollection }
+    model: !ref ProfileRecord
+    key: subject
+    label: identifier
+    query: { filters: [], sort: [] }
+    schemas: { update: !ref ProfileName }
+  - { kind: Ui.CollectionSource, metadata: { name: profiles }, collection: !ref profileCollection, basePath: !cel "self.basePath" }
+  - kind: Ui.Form
+    metadata: { name: editName }
+    model: !ref ProfileName
+    # The record is the one at `<basePath>/profile`, whoever is signed in.
+    record: { source: !ref profiles, key: profile }
+    initialValues: !cel "data"
+    afterSubmit: keep
+    fields:
+      - { kind: Ui.InputField, property: name, autocomplete: name }
+    onSuccess:
+      - { kind: Ui.Toast, text: Saved. }
+  - !if
+    metadata: { name: changeAddress }
+    if: !cel "has(self.api.realm.email)"
+    then:
+      kind: Ui.Form
+      model: !ref AddressChange
+      unsaved: discard
+      afterSubmit: again
+      fields:
+        - { kind: Ui.InputField, property: email, autocomplete: email }
+        - { kind: Ui.InputField, property: currentPassword, autocomplete: current-password }
+      onSubmit:
+        label: Change address
+        mutation:
+          kind: Ui.Mutation
+          inputModel: !ref AddressChange
+          url: !cel "self.basePath + '/email/change'"
+        inputs: { email: !cel "values.email", currentPassword: !cel "values.currentPassword" }
+        result: { kind: Ui.Text, text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again." }
+        failure: { kind: Ui.Value, value: !cel "error.message" }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.QueryView
+      query: { kind: Ui.Query, model: !ref ProfileRecord, url: !cel "self.basePath + '/profile'" }
+      content:
+        - kind: Ui.Columns
+          children:
+            - kind: Ui.Card
+              children:
+                - { kind: Ui.Text, text: { text: "You sign in as {$identifier}.", values: { identifier: !cel "data.identifier" } }, style: heading }
+                - !ref editName
+                - kind: Ui.Button
+                  action:
+                    mutation: { kind: Ui.Mutation, inputModel: !ref Nothing, url: !cel "self.basePath + '/sign-out'" }
+                    inputs: {}
+                    label: Sign out
+                    onSuccess:
+                      - { kind: Self.Continue, basePath: !cel "self.basePath" }
+            - !if
+              if: !cel "has(self.api.realm.email)"
+              then:
+                kind: Ui.Card
+                children:
+                  - { kind: Ui.Text, text: Change address, style: heading }
+                  - kind: Ui.Text
+                    text: { text: "A new address replaces {$identifier} as what you sign in with.", values: { identifier: !cel "data.identifier" } }
+                    style: muted
+                  - !ref changeAddress
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: ChangePasswordForm
+  description: >-
+    A form changing one's own password, which needs the current one and signs the
+    other devices out.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account }
+  properties:
+    api:
+      title: API
+      description: The account API the form calls.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
+  - kind: Ui.Form
+    metadata: { name: changePassword }
+    model: !ref PasswordChange
+    unsaved: discard
+    afterSubmit: again
+    fields:
+      - { kind: Ui.InputField, property: currentPassword, autocomplete: current-password }
+      - { kind: Ui.InputField, property: newPassword, autocomplete: new-password }
+    onSubmit:
+      label: Change password
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref PasswordChange
+        url: !cel "self.basePath + '/password/change'"
+      inputs: { currentPassword: !cel "values.currentPassword", newPassword: !cel "values.newPassword" }
+      failure: { kind: Ui.Value, value: !cel "error.message" }
+    onSuccess:
+      - { kind: Ui.Toast, text: Password changed. Your other devices are signed out. }
+  - kind: Ui.View
+    metadata: { name: view }
+    content: { kind: Ui.Stack, children: [{ kind: Self.PasswordPolicyNote, url: !cel "self.basePath + '/password/policy'" }, !ref changePassword] }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: SessionList
+  description: >-
+    The devices the person is signed in on, each with a button signing it out, and
+    one signing out everywhere else.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account }
+  properties:
+    api:
+      title: API
+      description: The account API the screen reads and writes.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.QueryView
+      query: { kind: Ui.Query, model: !ref SessionRows, url: !cel "self.basePath + '/sessions'" }
+      content:
+        - kind: Ui.List
+          rows: !cel "data.sessions"
+          columns:
+            - { header: Device, content: { kind: Ui.Value, value: !cel "row.userAgent" } }
+            - { header: Address, content: { kind: Ui.Value, value: !cel "row.address" } }
+            - { header: Last used, content: { kind: Ui.Time, value: !cel "row.lastSeenAt", relative: true } }
+            - { content: { kind: Ui.Badge, text: This device, visible: !cel "row.current" } }
+          rowActions:
+            - label: Sign out
+              enabled: [{ condition: !cel "!row.current", message: This is the device you are using. }]
+              mutation:
+                kind: Ui.Mutation
+                method: DELETE
+                inputModel: !ref SessionRef
+                url: { path: !cel "self.basePath + '/sessions/{id}'", pathParams: { id: !cel "input.id" } }
+                invalidates: [!cel "self.basePath + '/sessions'"]
+              inputs: { id: !cel "row.id" }
+        - kind: Ui.Button
+          action:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref Nothing
+              url: !cel "self.basePath + '/sessions/end-others'"
+              invalidates: [!cel "self.basePath + '/sessions'"]
+            inputs: {}
+            label: Sign out everywhere else
+            onSuccess:
+              - { kind: Ui.Toast, text: Signed out everywhere else. }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: UserList
+  description: >-
+    Every user, searchable, filtered by whether they are disabled, sorted and
+    paged. A create button and pressing a user open pages you declare.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref userApi, basePath: /api/users }
+  properties:
+    api:
+      title: API
+      description: The user API the screen reads and writes.
+      x-telo-ref: { kind: Self.UserAdminApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    create:
+      title: Create
+      description: >-
+        The button adding a user: where it goes, usually a page holding
+        `AccountsUi.UserCreate`, and its name. Omitted, no button.
+      $ref: "telo://Ui/Press"
+    press:
+      title: Press
+      description: >-
+        What pressing a user does, over `row.subject`: usually the page showing
+        that person. Omitted, nothing.
+      $ref: "telo://Ui/Press"
+      x-telo-context:
+        type: object
+        properties:
+          row:
+            type: object
+            properties: { subject: { type: string }, identifier: { type: string }, name: { type: [string, "null"] }, disabled: { type: boolean } }
+            x-telo-context-eval: delegated
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.administration)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &listMissing "AccountsUi.UserList needs `administration` on the realm of its `api`, which has none."
+resources:
+  - !if
+    metadata: { name: administrationBlock }
+    if: !cel "!has(self.api.realm.administration)"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *listMissing
+  - kind: DataModel.Collection
+    metadata: { name: userCollection }
+    model: !ref UserRow
+    key: subject
+    label: identifier
+    query:
+      search: { properties: [identifier, name] }
+      filters: [{ property: disabled, operator: eq }]
+      sort: [{ property: identifier }, { property: name }, { property: createdAt }]
+  - { kind: Ui.CollectionEndpoint, metadata: { name: userEndpoint }, collection: !ref userCollection, basePath: !cel "self.basePath" }
+  - { kind: Ui.CollectionSource, metadata: { name: users }, collection: !ref userCollection, basePath: !ref userEndpoint }
+  - kind: Ui.Listing
+    metadata: { name: userList }
+    source: !ref users
+    model: !ref UserRow
+    layout: { kind: Ui.TableLayout, columns: [name, identifier, disabled, createdAt] }
+    create: !cel "self.create"
+    press: !cel "self.press"
+  - { kind: Ui.Filters, metadata: { name: userFilters }, source: !ref users, content: !ref userList }
+  - kind: Ui.Listing
+    metadata: { name: readOnlyUserList }
+    source: !ref users
+    model: !ref UserRow
+    layout: { kind: Ui.TableLayout, columns: [name, identifier, disabled, createdAt] }
+    press: !cel "self.press"
+  - { kind: Ui.Filters, metadata: { name: readOnlyUserFilters }, source: !ref users, content: !ref readOnlyUserList }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model: !ref EffectivePermissions
+            url: !cel "self.basePath + '/-/effective-permissions'"
+          loading: []
+          failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+          content:
+            - kind: Ui.Placement
+              element: !ref userFilters
+              visible: !cel "'users.read' in data.permissions && 'users.manage' in data.permissions"
+            - kind: Ui.Placement
+              element: !ref readOnlyUserFilters
+              visible: !cel "'users.read' in data.permissions && !('users.manage' in data.permissions)"
+            - { kind: Ui.Text, text: You do not have access to this., style: muted, visible: !cel "!('users.read' in data.permissions)" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: UserCreate
+  description: >-
+    A form adding a user with a password.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref userApi, basePath: /api/users }
+  properties:
+    api:
+      title: API
+      description: The user API the forms write to.
+      x-telo-ref: { kind: Self.UserAdminApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.administration)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &createMissing "AccountsUi.UserCreate needs `administration` on the realm of its `api`, which has none."
+resources:
+  - !if
+    metadata: { name: administrationBlock }
+    if: !cel "!has(self.api.realm.administration)"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *createMissing
+  - kind: Ui.Form
+    metadata: { name: create }
+    model: !ref NewAccount
+    fields:
+      - { kind: Ui.InputField, property: identifier, autocomplete: username }
+      - name
+      - { kind: Ui.InputField, property: password, autocomplete: new-password }
+    onSubmit:
+      label: Create user
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref NewAccount
+        url: !cel "self.basePath"
+        invalidates: [!cel "self.basePath"]
+      inputs: { identifier: !cel "values.identifier", name: !cel "values.name", password: !cel "values.password" }
+      failure: { kind: Ui.Value, value: !cel "error.message" }
+    onSuccess:
+      - { kind: Ui.Toast, text: User created. }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model: !ref EffectivePermissions
+            url: !cel "self.basePath + '/-/effective-permissions'"
+          loading: []
+          failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+          content:
+            - kind: Ui.Stack
+              visible: !cel "'users.manage' in data.permissions"
+              children:
+                - { kind: Self.PasswordPolicyNote, url: !cel "self.basePath + '/-/password-policy'" }
+                - !ref create
+            - { kind: Ui.Text, text: You do not have access to this., style: muted, visible: !cel "!('users.manage' in data.permissions)" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: UserDetail
+  description: >-
+    One user: their name, sign-in name and whether they are disabled, to change
+    and save, their password to set, and buttons signing them out and deleting
+    them. `subject` names the person, such as a variable of the page's path.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath, subject]
+  examples:
+    - { api: !ref userApi, basePath: /api/users, subject: !cel "params.subject" }
+  properties:
+    api:
+      title: API
+      description: The user API the screen reads and writes.
+      x-telo-ref: { kind: Self.UserAdminApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    subject: { title: Person, description: "The person: a fixed value, or an expression over the page's `params`.", type: string, minLength: 1, x-telo-eval: { mode: delegated, environment: Ui.Renderer } }
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.administration)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &detailMissing "AccountsUi.UserDetail needs `administration` on the realm of its `api`, which has none."
+resources:
+  - !if
+    metadata: { name: administrationBlock }
+    if: !cel "!has(self.api.realm.administration)"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *detailMissing
+  - kind: DataModel.Collection
+    metadata: { name: userCollection }
+    model: !ref UserRow
+    key: subject
+    label: identifier
+    query: { filters: [], sort: [] }
+    schemas: { update: !ref UserEdit }
+  - { kind: Ui.CollectionSource, metadata: { name: users }, collection: !ref userCollection, basePath: !cel "self.basePath" }
+  - kind: Ui.Form
+    metadata: { name: editUser }
+    model: !ref UserEdit
+    record: { source: !ref users, key: !cel "data.subject" }
+    initialValues: !cel "data"
+    afterSubmit: keep
+    fields: [name, identifier, disabled]
+    onSuccess:
+      - { kind: Ui.Toast, text: Saved. }
+  - kind: Ui.Form
+    metadata: { name: setPassword }
+    model: !ref NewPasswordEntry
+    unsaved: discard
+    afterSubmit: again
+    fields:
+      - { kind: Ui.InputField, property: password, autocomplete: new-password }
+    onSubmit:
+      label: Set password
+      mutation:
+        kind: Ui.Mutation
+        method: PUT
+        inputModel: !ref PasswordForUser
+        url: { path: !cel "self.basePath + '/{subject}/password'", pathParams: { subject: !cel "input.subject" } }
+        invalidates: [!cel "self.basePath"]
+      inputs: { subject: !cel "data.subject", password: !cel "values.password" }
+      failure: { kind: Ui.Value, value: !cel "error.message" }
+    onSuccess:
+      - { kind: Ui.Toast, text: Password set. The person is signed out everywhere. }
+  - kind: Ui.Query
+    metadata: { name: oneUser }
+    model: !ref UserRow
+    url: { path: !cel "self.basePath + '/{subject}'", pathParams: { subject: !cel "self.subject" } }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model: !ref EffectivePermissions
+            url: !cel "self.basePath + '/-/effective-permissions'"
+          loading: []
+          failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+          content:
+            - kind: Ui.Stack
+              visible: !cel "'users.read' in data.permissions && 'users.manage' in data.permissions"
+              children:
+                - kind: Ui.QueryView
+                  query: !ref oneUser
+                  content:
+                    - { kind: Ui.Text, text: { text: "{$name}", values: { name: !cel "data.name == null || data.name == '' ? data.identifier : data.name" } }, style: title }
+                    # Side by side where there is room for two, else one under another, as in a drawer.
+                    - kind: Ui.Columns
+                      children:
+                        - kind: Ui.Card
+                          children: [!ref editUser]
+                        - kind: Ui.Card
+                          children:
+                            - { kind: Ui.Text, text: Password, style: heading }
+                            - { kind: Ui.Text, text: Setting a password signs the person out everywhere., style: muted }
+                            - { kind: Self.PasswordPolicyNote, url: !cel "self.basePath + '/-/password-policy'" }
+                            - !ref setPassword
+                    - kind: Ui.Card
+                      children:
+                        - kind: Ui.Bar
+                          start:
+                            - kind: Ui.Button
+                              action:
+                                mutation:
+                                  kind: Ui.Mutation
+                                  method: DELETE
+                                  inputModel: !ref UserRef
+                                  url: { path: !cel "self.basePath + '/{subject}/sessions'", pathParams: { subject: !cel "input.subject" } }
+                                inputs: { subject: !cel "data.subject" }
+                                label: Sign out everywhere
+                                onSuccess:
+                                  - { kind: Ui.Toast, text: Signed out everywhere. }
+                          end:
+                            - kind: Ui.Button
+                              style: danger
+                              action:
+                                mutation:
+                                  kind: Ui.Mutation
+                                  method: DELETE
+                                  inputModel: !ref UserRef
+                                  url: { path: !cel "self.basePath + '/{subject}'", pathParams: { subject: !cel "input.subject" } }
+                                  invalidates: [!cel "self.basePath"]
+                                inputs: { subject: !cel "data.subject" }
+                                label: Delete user
+                                confirm: Delete this user? This cannot be undone.
+                                onSuccess:
+                                  - { kind: Ui.Toast, text: User deleted. }
+                                  - { kind: Ui.Close }
+            - kind: Ui.Stack
+              visible: !cel "'users.read' in data.permissions && !('users.manage' in data.permissions)"
+              children:
+                - kind: Ui.QueryView
+                  query: !ref oneUser
+                  content:
+                    - { kind: Ui.Text, text: { text: "{$name}", values: { name: !cel "data.name == null || data.name == '' ? data.identifier : data.name" } }, style: title }
+                    - kind: Ui.Card
+                      children:
+                        - kind: Ui.Columns
+                          children:
+                            - kind: Ui.Box
+                              children:
+                                - { kind: Ui.Text, text: Name, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.name" }
+                            - kind: Ui.Box
+                              children:
+                                - { kind: Ui.Text, text: Name or email, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.identifier" }
+                            - kind: Ui.Box
+                              children:
+                                - { kind: Ui.Text, text: Disabled, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.disabled" }
+                            - kind: Ui.Box
+                              children:
+                                - { kind: Ui.Text, text: Created, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.createdAt" }
+            - { kind: Ui.Text, text: You do not have access to this., style: muted, visible: !cel "!('users.read' in data.permissions)" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: SignInPages
+  description: >-
+    Every page somebody uses before they are signed in, as one set to mount under
+    a prefix: sign in, sign up, forgotten password, and the pages mailed links
+    open. Mounted where the realm's `linkBaseUrl` leads; `/setup` creates the
+    first administrator.
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account, logo: { kind: Ui.Text, text: Acme, style: title } }
+  properties:
+    api:
+      title: API
+      description: The account API the pages call.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    logo:
+      title: Logo
+      description: >-
+        The application's mark or name, drawn centred at the top of every card.
+        Omitted, each card starts with its own title.
+      $ref: "telo://Ui/Node"
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: signInPage }
+        path: /
+        title: Sign in
+        width: contained
+        children:
+          - { kind: Ui.Stack, children: [], fill: true }
+          - kind: Ui.Grid
+            cells:
+              - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+              - columns: 6
+                content:
+                  kind: Ui.Card
+                  children:
+                    - !if
+                      if: !cel "has(self.logo)"
+                      then: { kind: Ui.Bar, center: [!cel "self.logo"] }
+                    - { kind: Ui.Bar, center: [{ kind: Ui.Text, text: Sign in, style: title }] }
+                    - { kind: Self.SignInForm, api: !cel "self.api", basePath: !cel "self.basePath" }
+                    - !if
+                      if: !cel "has(self.api.realm.signUp) || has(self.api.realm.email)"
+                      then:
+                        kind: Ui.Bar
+                        # A bar that fills keeps no minimum height, so the card ends as it starts.
+                        fill: true
+                        start:
+                          - !if
+                            if: !cel "has(self.api.realm.signUp)"
+                            then: { kind: Ui.Link, text: Create an account, to: { kind: Ui.Navigate, href: { path: !ref signUpPage } } }
+                        end:
+                          - !if
+                            if: !cel "has(self.api.realm.email)"
+                            then: { kind: Ui.Link, text: "Forgot your password?", to: { kind: Ui.Navigate, href: { path: !ref forgotPage } } }
+          - { kind: Ui.Stack, children: [], fill: true }
+      - !if
+        if: !cel "has(self.api.realm.signUp)"
+        then:
+          kind: Ui.Page
+          metadata: { name: signUpPage }
+          path: /sign-up
+          title: Create an account
+          width: contained
+          children:
+            - { kind: Ui.Stack, children: [], fill: true }
+            - kind: Ui.Grid
+              cells:
+                - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+                - columns: 6
+                  content:
+                    kind: Ui.Card
+                    children:
+                      - !if
+                        if: !cel "has(self.logo)"
+                        then: { kind: Ui.Bar, center: [!cel "self.logo"] }
+                      - { kind: Ui.Bar, center: [{ kind: Ui.Text, text: Create an account, style: title }] }
+                      - { kind: Self.SignUpForm, api: !cel "self.api", basePath: !cel "self.basePath" }
+                      - { kind: Ui.Link, text: Back to sign in, to: { kind: Ui.Navigate, href: { path: !ref signInPage } } }
+            - { kind: Ui.Stack, children: [], fill: true }
+      - !if
+        if: !cel "has(self.api.realm.signUp) && has(self.api.realm.email)"
+        then:
+          kind: Ui.Page
+          metadata: { name: completeSignUpPage }
+          path: "/sign-up/{token}"
+          title: Create an account
+          width: contained
+          children:
+            - { kind: Ui.Stack, children: [], fill: true }
+            - kind: Ui.Grid
+              cells:
+                - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+                - columns: 6
+                  content:
+                    kind: Ui.Card
+                    children:
+                      - !if
+                        if: !cel "has(self.logo)"
+                        then: { kind: Ui.Bar, center: [!cel "self.logo"] }
+                      - { kind: Ui.Bar, center: [{ kind: Ui.Text, text: Finish signing up, style: title }] }
+                      - { kind: Self.PasswordPolicyNote, url: !cel "self.basePath + '/password/policy'" }
+                      - kind: Ui.Form
+                        model: !ref ClaimEntry
+                        unsaved: discard
+                        afterSubmit: keep
+                        fields:
+                          - { kind: Ui.InputField, property: name, autocomplete: name }
+                          - { kind: Ui.InputField, property: password, autocomplete: new-password }
+                        onSubmit:
+                          label: Create account
+                          mutation: { kind: Ui.Mutation, inputModel: !ref ClaimRequest, url: !cel "self.basePath + '/sign-up/complete'" }
+                          inputs: { token: !cel "params.token", name: !cel "values.name", password: !cel "values.password" }
+                          failure:
+                            kind: Ui.Stack
+                            children:
+                              - { kind: Ui.Value, value: !cel "error.message" }
+                              - kind: Ui.Link
+                                text: Ask for a new link
+                                visible: !cel "error.status == 400 && error.code != 'ERR_INPUT_INVALID'"
+                                to: { kind: Ui.Navigate, href: { path: !ref signUpPage } }
+                        onSuccess:
+                          - { kind: Self.Continue, basePath: !cel "self.basePath" }
+                      - { kind: Ui.Link, text: Back to sign in, to: { kind: Ui.Navigate, href: { path: !ref signInPage } } }
+            - { kind: Ui.Stack, children: [], fill: true }
+      - !if
+        if: !cel "has(self.api.realm.email)"
+        then:
+          kind: Ui.Page
+          metadata: { name: forgotPage }
+          path: /forgot-password
+          title: "Forgot your password?"
+          width: contained
+          children:
+            - { kind: Ui.Stack, children: [], fill: true }
+            - kind: Ui.Grid
+              cells:
+                - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+                - columns: 6
+                  content:
+                    kind: Ui.Card
+                    children:
+                      - !if
+                        if: !cel "has(self.logo)"
+                        then: { kind: Ui.Bar, center: [!cel "self.logo"] }
+                      - { kind: Ui.Bar, center: [{ kind: Ui.Text, text: "Forgot your password?", style: title }] }
+                      - { kind: Self.ForgotPasswordForm, api: !cel "self.api", basePath: !cel "self.basePath" }
+                      - { kind: Ui.Link, text: Back to sign in, to: { kind: Ui.Navigate, href: { path: !ref signInPage } } }
+            - { kind: Ui.Stack, children: [], fill: true }
+      - !if
+        if: !cel "has(self.api.realm.email)"
+        then:
+          kind: Ui.Page
+          metadata: { name: resetPage }
+          path: "/reset-password/{token}"
+          title: Set a new password
+          width: contained
+          children:
+            - { kind: Ui.Stack, children: [], fill: true }
+            - kind: Ui.Grid
+              cells:
+                - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+                - columns: 6
+                  content:
+                    kind: Ui.Card
+                    children:
+                      - !if
+                        if: !cel "has(self.logo)"
+                        then: { kind: Ui.Bar, center: [!cel "self.logo"] }
+                      - { kind: Ui.Bar, center: [{ kind: Ui.Text, text: Set a new password, style: title }] }
+                      - { kind: Self.PasswordPolicyNote, url: !cel "self.basePath + '/password/policy'" }
+                      - kind: Ui.Form
+                        model: !ref NewPasswordEntry
+                        unsaved: discard
+                        afterSubmit: keep
+                        fields:
+                          - { kind: Ui.InputField, property: password, autocomplete: new-password }
+                        onSubmit:
+                          label: Set password
+                          mutation: { kind: Ui.Mutation, inputModel: !ref ResetRequest, url: !cel "self.basePath + '/password/reset'" }
+                          inputs: { token: !cel "params.token", password: !cel "values.password" }
+                          result: { kind: Ui.Text, text: Your password is changed. Sign in with the new one. }
+                          failure:
+                            kind: Ui.Stack
+                            children:
+                              - { kind: Ui.Value, value: !cel "error.message" }
+                              - kind: Ui.Link
+                                text: Ask for a new link
+                                visible: !cel "error.status == 400 && error.code != 'ERR_INPUT_INVALID'"
+                                to: { kind: Ui.Navigate, href: { path: !ref forgotPage } }
+                      - { kind: Ui.Link, text: Back to sign in, to: { kind: Ui.Navigate, href: { path: !ref signInPage } } }
+            - { kind: Ui.Stack, children: [], fill: true }
+      - !if
+        if: !cel "has(self.api.realm.administration) && has(self.api.realm.email) && has(self.api.realm.email.invitations)"
+        then:
+          kind: Ui.Page
+          metadata: { name: invitationPage }
+          path: "/invitation/{token}"
+          title: Accept your invitation
+          width: contained
+          children:
+            - { kind: Ui.Stack, children: [], fill: true }
+            - kind: Ui.Grid
+              cells:
+                - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+                - columns: 6
+                  content:
+                    kind: Ui.Card
+                    children:
+                      - !if
+                        if: !cel "has(self.logo)"
+                        then: { kind: Ui.Bar, center: [!cel "self.logo"] }
+                      - { kind: Ui.Bar, center: [{ kind: Ui.Text, text: Accept your invitation, style: title }] }
+                      - { kind: Self.PasswordPolicyNote, url: !cel "self.basePath + '/password/policy'" }
+                      - kind: Ui.Form
+                        model: !ref ClaimEntry
+                        unsaved: discard
+                        afterSubmit: keep
+                        fields:
+                          - { kind: Ui.InputField, property: name, autocomplete: name }
+                          - { kind: Ui.InputField, property: password, autocomplete: new-password }
+                        onSubmit:
+                          label: Accept
+                          mutation: { kind: Ui.Mutation, inputModel: !ref ClaimRequest, url: !cel "self.basePath + '/invitation/accept'" }
+                          inputs: { token: !cel "params.token", name: !cel "values.name", password: !cel "values.password" }
+                          failure: { kind: Ui.Value, value: !cel "error.message" }
+                        onSuccess:
+                          - { kind: Self.Continue, basePath: !cel "self.basePath" }
+            - { kind: Ui.Stack, children: [], fill: true }
+      - !if
+        if: !cel "has(self.api.realm.email)"
+        then:
+          kind: Ui.Page
+          metadata: { name: confirmPage }
+          path: "/confirm-email/{token}"
+          title: Confirm your address
+          width: contained
+          children:
+            - { kind: Ui.Stack, children: [], fill: true }
+            - kind: Ui.Grid
+              cells:
+                - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+                - columns: 6
+                  content:
+                    kind: Ui.Card
+                    children:
+                      - !if
+                        if: !cel "has(self.logo)"
+                        then: { kind: Ui.Bar, center: [!cel "self.logo"] }
+                      - { kind: Ui.Bar, center: [{ kind: Ui.Text, text: Confirm your address, style: title }] }
+                      - { kind: Ui.Text, text: The address replaces the name you sign in with. }
+                      - kind: Ui.Button
+                        action:
+                          mutation: { kind: Ui.Mutation, inputModel: !ref LinkToken, url: !cel "self.basePath + '/email/confirm'" }
+                          inputs: { token: !cel "params.token" }
+                          label: Confirm address
+                          result: { kind: Ui.Text, text: Your address is confirmed. Sign in with it from now on. }
+                          failure: { kind: Ui.Value, value: !cel "error.message" }
+                      - { kind: Ui.Link, text: Back to sign in, to: { kind: Ui.Navigate, href: { path: !ref signInPage } } }
+            - { kind: Ui.Stack, children: [], fill: true }
+      - !if
+        if: !cel "has(self.api.realm.administration) && has(self.api.realm.administration.setup) && has(self.api.realm.administration.setup.firstRun)"
+        then:
+          kind: Ui.Page
+          metadata: { name: setupPage }
+          path: /setup
+          title: First administrator
+          width: contained
+          children:
+            - { kind: Ui.Stack, children: [], fill: true }
+            - kind: Ui.Grid
+              cells:
+                - { columns: 3, content: { kind: Ui.Stack, children: [] } }
+                - columns: 6
+                  content:
+                    kind: Ui.Card
+                    children:
+                      - !if
+                        if: !cel "has(self.logo)"
+                        then: { kind: Ui.Bar, center: [!cel "self.logo"] }
+                      - { kind: Ui.Bar, center: [{ kind: Ui.Text, text: First administrator, style: title }] }
+                      - { kind: Self.SetupForm, api: !cel "self.api", basePath: !cel "self.basePath" }
+                      - { kind: Ui.Link, text: Back to sign in, to: { kind: Ui.Navigate, href: { path: !ref signInPage } } }
+            - { kind: Ui.Stack, children: [], fill: true }
+invoke: !ref router
+---
+kind: Telo.Definition
+metadata:
+  name: AccountPages
+  description: >-
+    Every page about one's own account, as one set to mount under a prefix: name,
+    address and signing out, changing the password, and the devices signed in.
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref accountApi, basePath: /api/account }
+  properties:
+    api:
+      title: API
+      description: The account API the pages call.
+      x-telo-ref: { kind: Self.AccountApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: profilePage }
+        path: /
+        title: Your account
+        children:
+          - { kind: Ui.Text, text: Your account, style: title }
+          - { kind: Self.Profile, api: !cel "self.api", basePath: !cel "self.basePath" }
+          - kind: Ui.Bar
+            start:
+              - { kind: Ui.Link, text: Change password, to: { kind: Ui.Navigate, href: { path: !ref passwordPage } }, button: { kind: Ui.TextButton } }
+              - { kind: Ui.Link, text: Your devices, to: { kind: Ui.Navigate, href: { path: !ref sessionsPage } }, button: { kind: Ui.TextButton } }
+      - kind: Ui.Page
+        metadata: { name: passwordPage }
+        path: /password
+        title: Change password
+        children:
+          - { kind: Ui.Text, text: Change password, style: title }
+          - kind: Ui.Grid
+            cells:
+              - columns: 6
+                content:
+                  kind: Ui.Card
+                  children:
+                    - { kind: Self.ChangePasswordForm, api: !cel "self.api", basePath: !cel "self.basePath" }
+          - { kind: Ui.Link, text: Your account, to: { kind: Ui.Navigate, href: { path: !ref profilePage } } }
+      - kind: Ui.Page
+        metadata: { name: sessionsPage }
+        path: /sessions
+        title: Your devices
+        children:
+          - { kind: Ui.Text, text: Your devices, style: title }
+          - { kind: Self.SessionList, api: !cel "self.api", basePath: !cel "self.basePath" }
+          - { kind: Ui.Link, text: Your account, to: { kind: Ui.Navigate, href: { path: !ref profilePage } } }
+invoke: !ref router
+---
+kind: Telo.Definition
+metadata:
+  name: UserManager
+  description: >-
+    Every screen managing users, as one set of pages to mount under a prefix: the
+    searchable list, the page creating somebody and each person's
+    account, with their roles where a role API is given.
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref userApi, basePath: /api/users, roles: { api: !ref roleApi, basePath: /api/roles } }
+  properties:
+    api:
+      title: API
+      description: The user API the screens read and write.
+      x-telo-ref: { kind: Self.UserAdminApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    roles:
+      title: Roles
+      description: >-
+        The role API and the path it is mounted at, showing each person's roles on
+        their page. Omitted, no roles are shown.
+      type: object
+      additionalProperties: false
+      required: [api, basePath]
+      properties:
+        api: { title: API, x-telo-ref: { kind: AuthzUi.Api, use: schema } }
+        basePath: { title: Base path, type: string }
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: usersPage }
+        path: /
+        title: Users
+        children:
+          - { kind: Ui.Text, text: Users, style: title }
+          - kind: Self.UserList
+            api: !cel "self.api"
+            basePath: !cel "self.basePath"
+            create:
+              label: Add user
+              to: { kind: Ui.OpenPage, page: !ref newUserPage, surface: { kind: Ui.Drawer, side: end } }
+            press:
+              label: Open the user
+              to:
+                kind: Ui.OpenPage
+                page: !ref userPage
+                pathParams: { subject: !cel "row.subject" }
+                surface: { kind: Ui.Drawer, side: end }
+      - kind: Ui.Page
+        metadata: { name: newUserPage }
+        path: /-/new
+        title: Add user
+        children:
+          - { kind: Ui.Text, text: Add user, style: title }
+          # The empty column holds the form to a readable width on the page; in a drawer it wraps away.
+          - kind: Ui.Columns
+            children:
+              - { kind: Self.UserCreate, api: !cel "self.api", basePath: !cel "self.basePath" }
+              - { kind: Ui.Stack, children: [] }
+      - kind: Ui.Page
+        metadata: { name: userPage }
+        path: "/{subject}"
+        title: User
+        children:
+          - { kind: Self.UserDetail, api: !cel "self.api", basePath: !cel "self.basePath", subject: !cel "params.subject" }
+          - !if
+            if: !cel "has(self.roles)"
+            then: { kind: AuthzUi.SubjectRoles, api: !cel "self.roles.api", basePath: !cel "self.roles.basePath", subject: !cel "params.subject" }
+invoke: !ref router
+---
+kind: Telo.Definition
+metadata:
+  name: InvitationList
+  description: >-
+    The people invited who have not joined yet, searchable, filtered by whether
+    the invitation has expired, sorted and paged, each with buttons sending it
+    again and revoking it. A create button opens a page you declare.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref userApi, basePath: /api/users }
+  properties:
+    api:
+      title: API
+      description: The user API the screen reads and writes.
+      x-telo-ref: { kind: Self.UserAdminApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    create:
+      title: Create
+      description: >-
+        The button inviting somebody: where it goes, usually a page holding
+        `AccountsUi.InvitationCreate`, and its name. Omitted, no button.
+      $ref: "telo://Ui/Press"
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.administration) && has(self.api.realm.email) && has(self.api.realm.email.invitations)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &invitationListMissing "AccountsUi.InvitationList needs `administration` and `email.invitations` on the realm of its `api`."
+resources:
+  - !if
+    metadata: { name: invitationsBlock }
+    if: !cel "!(has(self.api.realm.administration) && has(self.api.realm.email) && has(self.api.realm.email.invitations))"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *invitationListMissing
+  - kind: DataModel.Collection
+    metadata: { name: invitationCollection }
+    model: !ref InvitationRow
+    key: id
+    label: email
+    query:
+      search: { properties: [email, name] }
+      filters: [{ property: expired, operator: eq }]
+      sort: [{ property: email }, { property: name }, { property: sentAt }]
+  - { kind: Ui.CollectionEndpoint, metadata: { name: invitationEndpoint }, collection: !ref invitationCollection, basePath: !cel "self.basePath + '/invitations'" }
+  - { kind: Ui.CollectionSource, metadata: { name: invitations }, collection: !ref invitationCollection, basePath: !ref invitationEndpoint }
+  - kind: Ui.Listing
+    metadata: { name: invitationList }
+    source: !ref invitations
+    model: !ref InvitationRow
+    sort: { by: { property: sentAt, direction: descending } }
+    layout: { kind: Ui.TableLayout, columns: [email, name, sentAt, expiresAt, expired] }
+    create: !cel "self.create"
+    rowActions:
+      - label: Send again
+        mutation:
+          kind: Ui.Mutation
+          inputModel: !ref UserInvitation
+          url: !cel "self.basePath + '/invitations'"
+          invalidates: [!cel "self.basePath + '/invitations'"]
+        inputs: { email: !cel "row.email" }
+        onSuccess:
+          - { kind: Ui.Toast, text: Invitation sent. }
+      - label: Revoke
+        confirm: Revoke this invitation? Its link stops working.
+        mutation:
+          kind: Ui.Mutation
+          method: DELETE
+          inputModel: !ref InvitationRef
+          url: { path: !cel "self.basePath + '/invitations/{id}'", pathParams: { id: !cel "input.id" } }
+          invalidates: [!cel "self.basePath + '/invitations'"]
+        inputs: { id: !cel "row.id" }
+        onSuccess:
+          - { kind: Ui.Toast, text: Invitation revoked. }
+  - { kind: Ui.Filters, metadata: { name: invitationFilters }, source: !ref invitations, content: !ref invitationList }
+  - kind: Ui.Listing
+    metadata: { name: readOnlyInvitationList }
+    source: !ref invitations
+    model: !ref InvitationRow
+    sort: { by: { property: sentAt, direction: descending } }
+    layout: { kind: Ui.TableLayout, columns: [email, name, sentAt, expiresAt, expired] }
+  - { kind: Ui.Filters, metadata: { name: readOnlyInvitationFilters }, source: !ref invitations, content: !ref readOnlyInvitationList }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model: !ref EffectivePermissions
+            url: !cel "self.basePath + '/-/effective-permissions'"
+          loading: []
+          failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+          content:
+            - kind: Ui.Placement
+              element: !ref invitationFilters
+              visible: !cel "'users.read' in data.permissions && 'users.manage' in data.permissions"
+            - kind: Ui.Placement
+              element: !ref readOnlyInvitationFilters
+              visible: !cel "'users.read' in data.permissions && !('users.manage' in data.permissions)"
+            - { kind: Ui.Text, text: You do not have access to this., style: muted, visible: !cel "!('users.read' in data.permissions)" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: InvitationCreate
+  description: >-
+    A form inviting somebody by mail to an address, with their name when known.
+    They become a user when they accept.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref userApi, basePath: /api/users }
+  properties:
+    api:
+      title: API
+      description: The user API the form writes to.
+      x-telo-ref: { kind: Self.UserAdminApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.administration) && has(self.api.realm.email) && has(self.api.realm.email.invitations)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &invitationCreateMissing "AccountsUi.InvitationCreate needs `administration` and `email.invitations` on the realm of its `api`."
+resources:
+  - !if
+    metadata: { name: invitationsBlock }
+    if: !cel "!(has(self.api.realm.administration) && has(self.api.realm.email) && has(self.api.realm.email.invitations))"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *invitationCreateMissing
+  - kind: Ui.Form
+    metadata: { name: invite }
+    model: !ref UserInvitation
+    fields: [email, name]
+    onSubmit:
+      label: Invite
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref UserInvitation
+        url: !cel "self.basePath + '/invitations'"
+        invalidates: [!cel "self.basePath + '/invitations'"]
+      inputs: { email: !cel "values.email", name: !cel "values.name" }
+      failure: { kind: Ui.Value, value: !cel "error.message" }
+    onSuccess:
+      - { kind: Ui.Toast, text: Invitation sent. }
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model: !ref EffectivePermissions
+            url: !cel "self.basePath + '/-/effective-permissions'"
+          loading: []
+          failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+          content:
+            - kind: Ui.Placement
+              element: !ref invite
+              visible: !cel "'users.manage' in data.permissions"
+            - { kind: Ui.Text, text: You do not have access to this., style: muted, visible: !cel "!('users.manage' in data.permissions)" }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: InvitationManager
+  description: >-
+    Every screen about invitations, as one set of pages to mount under a prefix:
+    the people who have not joined yet and the page inviting somebody.
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref userApi, basePath: /api/users }
+  properties:
+    api:
+      title: API
+      description: The user API the screens read and write.
+      x-telo-ref: { kind: Self.UserAdminApi, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+  x-telo-resource-rules:
+    - resolve: [/api/realm]
+      condition: !cel "has(self.api.realm.administration) && has(self.api.realm.email) && has(self.api.realm.email.invitations)"
+      code: ACCOUNTS_UI_CAPABILITY_MISSING
+      message: &invitationManagerMissing "AccountsUi.InvitationManager needs `administration` and `email.invitations` on the realm of its `api`."
+resources:
+  - !if
+    metadata: { name: invitationsBlock }
+    if: !cel "!(has(self.api.realm.administration) && has(self.api.realm.email) && has(self.api.realm.email.invitations))"
+    then:
+      kind: Self.UnmetRequirement
+      code: ERR_ACCOUNTS_UI_CAPABILITY_MISSING
+      message: *invitationManagerMissing
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: invitationsPage }
+        path: /
+        title: Invitations
+        children:
+          - { kind: Ui.Text, text: Invitations, style: title }
+          - kind: Self.InvitationList
+            api: !cel "self.api"
+            basePath: !cel "self.basePath"
+            create:
+              label: Invite
+              to: { kind: Ui.OpenPage, page: !ref invitePage, surface: { kind: Ui.Drawer, side: end } }
+      - kind: Ui.Page
+        metadata: { name: invitePage }
+        path: /-/new
+        title: Invite somebody
+        children:
+          - { kind: Ui.Text, text: Invite somebody, style: title }
+          - { kind: Self.InvitationCreate, api: !cel "self.api", basePath: !cel "self.basePath" }
+invoke: !ref router

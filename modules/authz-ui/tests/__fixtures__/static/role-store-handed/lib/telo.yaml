@@ -1,0 +1,15 @@
+# A library handed the role API, placing the new-role form on a page of its own.
+kind: Telo.Library
+metadata: { name: RolePages, version: 1.0.0 }
+lang: en
+imports: { AuthzUi: ../../../../.., Ui: ../../../../../../ui }
+resources: { api: { kind: AuthzUi.Api } }
+exports: { resources: [pages] }
+---
+kind: Ui.PageRouter
+metadata: { name: pages }
+pages:
+  - kind: Ui.Page
+    path: /new-role
+    title: New role
+    children: [{ kind: AuthzUi.RoleCreate, api: !ref api, basePath: /api/roles }]

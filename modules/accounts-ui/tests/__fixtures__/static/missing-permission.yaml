@@ -1,0 +1,32 @@
+# A policy that declares `users.manage` and not `users.read`.
+kind: Telo.Application
+metadata: { name: MissingPermission, version: 1.0.0 }
+imports:
+  Accounts: ../../../../accounts
+  AccountsUi: ../../..
+  Authz: ../../../../authz
+  CacheMemory: ../../../../cache-memory
+  Crypto: ../../../../crypto
+  Identity: ../../../../identity
+  KvStoreMemory: ../../../../kv-store-memory
+  RateLimit: ../../../../rate-limit
+  Session: ../../../../session
+targets: []
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: userApi }
+realm:
+  kind: Accounts.Realm
+  name: desk
+  users: { kind: Identity.MemoryUserStore }
+  sessions: { kind: Session.Sessions, store: { kind: KvStoreMemory.Store }, name: web, idleTimeout: 30m, absoluteLifetime: 12h }
+  store: { kind: KvStoreMemory.Store }
+  passwords:
+    hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+    budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 5, window: 15m }
+  administration:
+    policy:
+      kind: Authz.RbacPolicy
+      permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+      roles: [{ kind: Authz.DeclaredRoles, roles: { clerk: { permissions: [users.manage] } } }]
+      assignments: [{ kind: Authz.DeclaredAssignments, subjects: { ada: [clerk] } }]

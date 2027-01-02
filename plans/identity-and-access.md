@@ -1,7 +1,7 @@
 ---
 status: approved
 priority: medium
-depends-on: [2026-12-30-accounts-and-sign-in.md]
+depends-on: [2026-12-30-accounts-and-sign-in.md, 2026-12-31-provider-sign-in.md]
 packages: [modules/identity, modules/accounts, modules/accounts-ui, modules/federation, modules/protection, modules/authz, modules/oauth-client]
 ---
 
@@ -11,8 +11,9 @@ packages: [modules/identity, modules/accounts, modules/accounts-ui, modules/fede
 
 The inbound seam — the `auth` contracts, `authentication:` / `authorization:` on mounts, and
 the bearer, API-key, Basic and session verifiers — exists, and so do stored users and roles.
-Accounts, OpenID Connect sign-in and their screens are the accounts plan
-(`2026-12-30-accounts-and-sign-in.md`). Everything past them is absent: strong factors,
+Accounts and their screens are the accounts plan (`2026-12-30-accounts-and-sign-in.md`), and
+OpenID Connect sign-in the provider plan (`2026-12-31-provider-sign-in.md`). Everything past
+them is absent: strong factors,
 organizations, an authorization server and enterprise protocols. An application that needs any
 of these has to leave Telo.
 
@@ -66,7 +67,7 @@ None.
 
 | Module | Scope |
 | --- | --- |
-| `identity` (`Identity`), `identity-sql` | Grows beside the user record, external identities and search, which the accounts plan ships. Profile metadata (`userMetadata` / `appMetadata`, last login); phone identifiers and their verification; password history and breach check (HIBP range API); import / export as NDJSON; GDPR export and erasure; lazy migration from a legacy store on first login |
+| `identity` (`Identity`), `identity-sql` | Grows beside the user record and search, which the accounts plan ships, and the external identities of the provider plan. Profile metadata (`userMetadata` / `appMetadata`, last login); phone identifiers and their verification; password history and breach check (HIBP range API); import / export as NDJSON; GDPR export and erasure; lazy migration from a legacy store on first login |
 | `identity-external` | Bring-your-own user store: `lookup:` and `verify:` step bodies against any system — the platform "custom database script" as declarative steps, statically checked |
 | `passwordless` | Magic-link login and email / SMS OTP login over `one-time`'s links and codes (single-use, TTL, bound to the requesting browser, which `one-time` provides), as further blocks of `Accounts.Realm`; phone verification |
 | `protection` | Grows beside `Protection.PasswordThrottle`, which ships with the seam. Suspicious-IP throttling (per-client lockout is the mount's `authentication.throttle`); breached-password refusal; `Captcha.Verify` abstract with Turnstile / reCAPTCHA / hCaptcha backends; IP and email-domain allow / deny lists; disposable-domain list; new-device and new-location signals consumed by MFA policy |
@@ -80,7 +81,7 @@ browser that asked for it.
 
 | Module | Scope |
 | --- | --- |
-| `federation` (`Federation`) | Grows beside `Federation.OpenIdProvider`, which the accounts plan ships. OAuth 2 providers without OpenID Connect (userinfo mapping); presets as data (Apple with its client-secret JWT, GitHub, Microsoft / Entra, Facebook, LinkedIn, X, Discord, GitLab, Slack); identifier-first login and home-realm routing by email domain; connections as rows |
+| `federation` (`Federation`) | Grows beside `Federation.OpenIdProvider`, which the provider plan ships. OAuth 2 providers without OpenID Connect (userinfo mapping); presets as data (Apple with its client-secret JWT, GitHub, Microsoft / Entra, Facebook, LinkedIn, X, Discord, GitLab, Slack); identifier-first login and home-realm routing by email domain; connections as rows |
 | `webauthn` (`WebAuthn`) | Passkeys / FIDO2 registration and assertion; credential store (counter, backup flags, transports); discoverable / usernameless login; attestation policy; usable as primary factor and as MFA factor |
 | `mfa` (`Mfa`) | TOTP / HOTP (RFC 6238 / 4226, provisioning URI); recovery codes; email / SMS OTP; WebAuthn factor; push abstract (vendor adapters later); policy — always, per organization, adaptive on `protection` signals; step-up through `acr_values` and `amr` on the principal, with policies requiring `mfa` in `amr`; trusted-device cookie; factor management |
 
@@ -96,7 +97,7 @@ password; a policy demanding MFA rejects a session that has none.
 | `authz-opa`, `authz-cedar` | `Auth.Policy` over an external engine through `http-client` |
 | `organization` (`Organization`) | Organizations, members, member roles, invitations (over the accounts plan's invitation flow), organization-scoped connections (which login methods an organization allows; enterprise connection rows are self-service SSO), organization picker and domain routing at login, `org_id` and organization claims in tokens, branding data. Optional import |
 | `accounts`, `accounts-ui` — administration | Grow beside the user administration the accounts plan ships: organizations, clients, connections and audit; delegated administration (organization admins scoped by `authz`); audited, time-boxed impersonation carried as an `act` claim. Screens follow in phase 7 |
-| `accounts`, `accounts-ui` — self-service | Grow beside the profile, password, session and connected-provider pages the accounts plan ships: factors, connected applications and consents, data export and deletion. Screens follow in phase 7 |
+| `accounts`, `accounts-ui` — self-service | Grow beside the profile, password and session pages the accounts plan ships, and the connected providers of the provider plan: factors, connected applications and consents, data export and deletion. Screens follow in phase 7 |
 
 **Verify:** two organizations, one user in both with different roles; a CEL policy and a ReBAC
 check answer the same question identically. Example application: *B2B SaaS with organizations,

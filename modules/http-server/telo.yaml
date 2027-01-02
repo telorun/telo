@@ -25,6 +25,8 @@ restrictions:
   - requires: { telo: ">=0.152.0" }
     reason: Http.Server opens each request's unit of work through ctx.openUnit and binds a reply's stream through ctx.bindStream, which kernels before this release lack.
 lang: en
+# Its refusal texts translated, one `Telo.TextTranslations` per language.
+include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports:
   # Every returns:/catches: slot anchors at HttpDispatch.Outcomes/$defs/{Returns,Catches}.
   HttpDispatch: ../http-dispatch
@@ -38,7 +40,7 @@ imports:
   RateLimit: ../rate-limit
 exports:
   kinds: [Server, Api, Reference, Static, CredentialSource, FromAuthorization, FromBasic, FromHeader, FromQuery, FromCookie, FromClientCertificate, FromForwardedIdentity, FromMessageSignature, FromBodySignature]
-  resources: [Authentication, Authorization, AuthScheme, CredentialRequest]
+  resources: [Authentication, Authorization, AuthScheme, CredentialRequest, chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations]
 migrations:
   HTTP_AUTHORIZATION_INPUTS_MOVED:
     reason: "`action` and `resource` on an authorization moved under `inputs`, the shape of every other call site: write `inputs: { action, resource }`."

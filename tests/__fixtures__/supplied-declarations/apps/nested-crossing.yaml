@@ -1,0 +1,9 @@
+# Hands a router of nested screens the API another library exports.
+kind: Telo.Application
+metadata: { name: NestedCrossing, version: 1.0.0 }
+imports: { Acme: ../acme, Owner: ../owner }
+targets: [!ref pages]
+---
+kind: Acme.ScreenRouter
+metadata: { name: pages }
+api: !ref Owner.api

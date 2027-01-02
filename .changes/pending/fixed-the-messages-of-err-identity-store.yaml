@@ -1,0 +1,5 @@
+units:
+  modules/identity: Fixed
+body: The messages of `ERR_IDENTITY_STORE_INCONSISTENT` and
+  `ERR_IDENTITY_LOOKUP_UNAVAILABLE` no longer print the password hash, identifier, name
+  or claims of the user a store answered.

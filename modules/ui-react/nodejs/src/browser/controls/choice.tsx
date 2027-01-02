@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { CheckboxProps, OptionGroupProps, SliderProps, SwitchProps } from "../../contract/ui-react-controls.js";
+import { optionContent } from "./option-content.js";
 import { aria, invalidMark } from "./shared.js";
 
 /** A checkbox and a switch are pressed, not submitted: Enter does nothing, as the pattern has it. */
@@ -149,6 +150,7 @@ export function Slider({ id, part, min, max, step, value, valueText, onChange, o
 
 /** Options side by side, one or any number on: the arrows move the focus among them. */
 export function OptionGroup({ id, parts, multiple, options, value, onChange, disabled, ...semantics }: OptionGroupProps) {
+  const optionId = useId();
   // The one the Tab key reaches: the first on, else the first.
   const reached = Math.max(0, options.findIndex((option) => value.includes(option.key)));
   const press = (key: string) =>
@@ -182,6 +184,7 @@ export function OptionGroup({ id, parts, multiple, options, value, onChange, dis
     >
       {options.map((option, index) => {
         const on = value.includes(option.key);
+        const { named, content } = optionContent(`${optionId}-${index}`, option);
         return (
           <button
             key={option.key}
@@ -192,8 +195,9 @@ export function OptionGroup({ id, parts, multiple, options, value, onChange, dis
             tabIndex={index === reached ? 0 : -1}
             disabled={disabled}
             onClick={() => press(option.key)}
+            {...named}
           >
-            {option.label}
+            {content}
           </button>
         );
       })}

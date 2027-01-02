@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: SetupRoleTypo, version: 1.0.0 }
+imports: { Accounts: ../../.., Authz: ../../../../authz, Parts: ./parts }
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref Parts.permissions
+roles: [{ kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.manage] } } }, !ref Parts.storedRoles]
+assignments: [!ref Parts.storedAssignments]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+administration: { policy: !ref policy, setup: { role: admin } }

@@ -122,25 +122,29 @@ export function useFacetPages(basePath: string | ErrorSpec, property: string, fi
 
 /** What a filter offers to choose from, read page by page. */
 export interface FilterChoices {
-  options: Option[];
+  options: FilterOption[];
   loading: boolean;
   hasMore: boolean;
   failure?: ErrorSpec;
   next(): void;
 }
 
-/** A value a field offers, shown as its option says, its model label or itself. */
+/** An offered value: its finished text, and the hint its option source gives it. */
+type FilterOption = Option & { hint?: string };
+
+/** A value a field offers, shown as its option says, its model label or itself,
+ *  beside the hint its option says. */
 function useShown(field: FilterField, labels: RelatedLabels, source: string) {
   const say = useSay();
   const text = useText();
   useClockPlace([field.labels, ...labels.drawn(source)], labels.roots);
-  return (value: unknown, option?: ChoiceOption): string => {
+  return (value: unknown, option?: ChoiceOption): { label: string; hint?: string } => {
     const related = option ?? (field.options ? labels.label(source, value) : undefined);
-    if (related) return related.label;
+    if (related) return { label: related.label, hint: related.hint };
     const label = labelFor(field.labels, value);
-    if (label) return text(label);
-    if (typeof value === "boolean") return say(value ? "yes" : "no");
-    return String(value);
+    if (label) return { label: text(label) };
+    if (typeof value === "boolean") return { label: say(value ? "yes" : "no") };
+    return { label: String(value) };
   };
 }
 
@@ -148,9 +152,9 @@ function useShown(field: FilterField, labels: RelatedLabels, source: string) {
 export const FACET_LIMIT = 100;
 
 /** The chosen values the options do not hold, offered too so they stay shown. */
-function withChosen(offered: Option[], chosen: string[], shown: (value: unknown) => string, field: FilterField): Option[] {
+function withChosen(offered: FilterOption[], chosen: string[], shown: ReturnType<typeof useShown>, field: FilterField): FilterOption[] {
   const keys = new Set(offered.map((option) => option.key));
-  return [...offered, ...chosen.filter((value) => !keys.has(value)).map((value) => ({ key: value, label: shown(typedValue(field.schema, value)) }))];
+  return [...offered, ...chosen.filter((value) => !keys.has(value)).map((value) => ({ key: value, ...shown(typedValue(field.schema, value)) }))];
 }
 
 /**
@@ -167,7 +171,10 @@ export function usePresentChoices(field: FilterField, facet: FacetScope, chosen:
     [source]: [...pages.values.map((each) => each.value), ...chosen.map((value) => typedValue(field.schema, value))],
   });
   const shown = useShown(field, labels, source);
-  const offered = pages.values.map((each) => ({ key: String(each.value), label: say("valueCount", { label: shown(each.value), count: each.count }) }));
+  const offered = pages.values.map((each) => {
+    const { label, hint } = shown(each.value);
+    return { key: String(each.value), label: say("valueCount", { label, count: each.count }), hint };
+  });
   return {
     options: withChosen(offered, chosen, shown, field),
     loading: pages.loading,
@@ -186,7 +193,7 @@ export function useRecordChoices(
 ): FilterChoices {
   const shown = useShown(field, labels, source);
   const pages = useOptionPages(field.options, useContext(RootsContext), "");
-  const offered = pages.options.map((option) => ({ key: String(option.value), label: shown(option.value, option) }));
+  const offered = pages.options.map((option) => ({ key: String(option.value), ...shown(option.value, option) }));
   return {
     options: withChosen(offered, chosen, shown, field),
     loading: pages.loading,

@@ -1,0 +1,15 @@
+# One library imported twice, each import over a realm of its own.
+kind: Telo.Application
+metadata: { name: TwoRealms, version: 1.0.0 }
+imports:
+  Acme: ../acme
+  Mailed: { source: ../realm-screens, resources: { realm: !ref mailed } }
+  Plain: { source: ../realm-screens, resources: { realm: !ref plain } }
+targets: [!ref Mailed.pages, !ref Plain.pages]
+---
+kind: Acme.Realm
+metadata: { name: mailed }
+email: { from: shop@acme.example }
+---
+kind: Acme.Realm
+metadata: { name: plain }

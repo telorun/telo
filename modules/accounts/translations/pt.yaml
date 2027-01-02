@@ -1,0 +1,17 @@
+# The built-in mails in Portuguese.
+kind: Self.Translations
+metadata: { name: portugueseTranslations }
+lang: pt
+messages:
+  signUpSubject: "Confirme o seu endereço em {$host}"
+  signUpText: "Abra este link para concluir o cadastro: {$link} — Se você não fez este pedido, ignore este e-mail."
+  accountExistsSubject: "Você já tem uma conta em {$host}"
+  accountExistsText: "Alguém, provavelmente você, tentou se cadastrar com este endereço. Ele já tem uma conta. Entre aqui: {$link}"
+  invitationSubject: "Você recebeu um convite para {$host}"
+  invitationText: "Abra este link para aceitar o convite: {$link}"
+  passwordResetSubject: "Defina uma nova senha para {$host}"
+  passwordResetText: "Abra este link para definir uma nova senha: {$link} — Se você não fez este pedido, ignore este e-mail. Sua senha não foi alterada."
+  emailChangeSubject: "Confirme o seu novo endereço em {$host}"
+  emailChangeText: "Abra este link para passar a entrar com este endereço: {$link} — Se você não fez este pedido, ignore este e-mail."
+  emailChangedSubject: "Seu endereço em {$host} foi alterado"
+  emailChangedText: "Sua conta em {$host} agora usa outro endereço para entrar; este não funciona mais. Se não foi você quem fez a alteração, outra pessoa pode ter acesso à sua conta: entre em contato com os responsáveis por {$host}."

@@ -1,0 +1,235 @@
+# Every router and screen, over a realm with every block (`desk`), one with usernames and no
+# mail (`workshop`), one with no optional block at all (`bare`) and one whose first-run screen asks for no token (`claim`).
+kind: Telo.Application
+metadata: { name: ScreenDesk, version: 1.0.0 }
+lang: en
+translations:
+  catalogs: [!ref AccountsUi.polishTranslations, !ref Ui.polishTranslations]
+imports:
+  Accounts: ../../../../accounts
+  AccountsUi: ../../..
+  Authz: ../../../../authz
+  AuthzSqlite: ../../../../authz-sqlite
+  AuthzUi: ../../../../authz-ui
+  CacheMemory: ../../../../cache-memory
+  Crypto: ../../../../crypto
+  Http: ../../../../http-server
+  HttpDispatch: ../../../../http-dispatch
+  Identity: ../../../../identity
+  KvStoreMemory: ../../../../kv-store-memory
+  Mail: ../../../../mail
+  RateLimit: ../../../../rate-limit
+  Session: ../../../../session
+  SQLite: ../../../../sqlite
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+targets: [!ref schema, !ref server]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref assignmentTable]
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+persistent: { idleTimeout: 14d, absoluteLifetime: 60d }
+---
+kind: Session.Sessions
+metadata: { name: shortSessions }
+store: !ref records
+name: short
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: RateLimit.Budget
+metadata: { name: perIdentifier }
+store: !ref counters
+limit: 5
+window: 15m
+---
+kind: Mail.Capture
+metadata: { name: mailbox }
+---
+kind: Authz.Permissions
+metadata: { name: permissions }
+permissions: { users.read: {}, users.manage: {}, roles.read: {}, roles.manage: {}, roles.assign: {} }
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref schema
+table: !ref assignmentTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: !ref permissions
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.read, users.manage] } } }
+assignments: [!ref assignments]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+email:
+  transport: !ref mailbox
+  linkBaseUrl: "https://desk.example/in"
+  invitations: { store: { kind: Identity.MemoryInvitationStore } }
+signUp: {}
+administration:
+  policy: !ref policy
+  setup: { role: administrator, firstRun: { token: setup-token-0123456789 } }
+---
+kind: Accounts.Realm
+metadata: { name: workshop }
+name: workshop
+users: !ref users
+sessions: !ref shortSessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+signUp: {}
+administration: { policy: !ref policy }
+---
+kind: Accounts.Realm
+metadata: { name: bare }
+name: bare
+users: !ref users
+sessions: !ref shortSessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+---
+kind: Accounts.Realm
+metadata: { name: claim }
+name: claim
+users: !ref users
+sessions: !ref shortSessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref perIdentifier }
+administration: { policy: !ref policy, setup: { role: administrator, firstRun: {} } }
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: cookie }
+name: session
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref cookie
+---
+kind: AccountsUi.AccountApi
+metadata: { name: workshopApi }
+realm: !ref workshop
+cookie: !ref cookie
+---
+kind: AccountsUi.AccountApi
+metadata: { name: bareApi }
+realm: !ref bare
+cookie: !ref cookie
+---
+kind: AccountsUi.AccountApi
+metadata: { name: claimApi }
+realm: !ref claim
+cookie: !ref cookie
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: userApi }
+realm: !ref realm
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: workshopUserApi }
+realm: !ref workshop
+---
+kind: AuthzUi.Api
+metadata: { name: roleApi }
+policy: !ref policy
+assignments: !ref assignments
+---
+kind: Ui.Page
+metadata: { name: personPage }
+path: /people/{user}
+title: Person
+children:
+  - { kind: AccountsUi.UserDetail, api: !ref userApi, basePath: /api/users, subject: !cel "params.user" }
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Desk
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /own/account
+      title: Account
+      children:
+        - { kind: AccountsUi.SignInForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.SignUpForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.ForgotPasswordForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.SetupForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.Profile, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.ChangePasswordForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.SessionList, api: !ref accountApi, basePath: /api/account }
+    - kind: Ui.Page
+      path: /own/users
+      title: Users
+      children:
+        - kind: AccountsUi.UserList
+          api: !ref userApi
+          basePath: /api/users
+          press: { label: Open, to: { kind: Ui.Navigate, href: { path: !ref personPage, pathParams: { user: !cel "row.subject" } } } }
+        - { kind: AccountsUi.UserCreate, api: !ref userApi, basePath: /api/users }
+    - !ref personPage
+  mounts:
+    - { path: /in, router: { kind: AccountsUi.SignInPages, api: !ref accountApi, basePath: /api/account, logo: { kind: Ui.Text, text: Desk mark } } }
+    - { path: /bare-in, router: { kind: AccountsUi.SignInPages, api: !ref bareApi, basePath: /api/bare } }
+    - { path: /workshop-in, router: { kind: AccountsUi.SignInPages, api: !ref workshopApi, basePath: /api/workshop } }
+    - { path: /claim-in, router: { kind: AccountsUi.SignInPages, api: !ref claimApi, basePath: /api/claim } }
+    - { path: /me, router: { kind: AccountsUi.AccountPages, api: !ref accountApi, basePath: /api/account } }
+    - path: /users
+      router: { kind: AccountsUi.UserManager, api: !ref userApi, basePath: /api/users, roles: { api: !ref roleApi, basePath: /api/roles } }
+    - path: /invitations
+      router: { kind: AccountsUi.InvitationManager, api: !ref userApi, basePath: /api/users }
+    - path: /workshop-users
+      router: { kind: AccountsUi.UserManager, api: !ref workshopUserApi, basePath: /api/workshop-users }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+trustProxy: 1
+preferredLanguages: !cel "'lang' in request.query ? [request.query.lang] : []"
+mounts:
+  - { path: /api/account, mount: !ref accountApi, authentication: { anonymous: allow } }
+  - { path: /api/workshop, mount: !ref workshopApi, authentication: { anonymous: allow } }
+  - { path: /api/bare, mount: !ref bareApi, authentication: { anonymous: allow } }
+  - { path: /api/claim, mount: !ref claimApi, authentication: { anonymous: allow } }
+  - { path: /, mount: !ref app, authentication: { anonymous: allow } }

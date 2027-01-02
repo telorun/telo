@@ -1,0 +1,144 @@
+# Usernames only, no mail and a declared administrator.
+kind: Telo.Application
+metadata: { name: Workshop, version: 1.0.0 }
+lang: en
+imports:
+  Accounts: ../../../../../accounts
+  AccountsUi: ../../../../../accounts-ui
+  Users: ../../../../../identity-sqlite
+  Roles: ../../../../../authz-sqlite
+  Authz: ../../../../../authz
+  Session: ../../../../../session
+  RateLimit: ../../../../../rate-limit
+  Crypto: ../../../../../crypto
+  CacheMemory: ../../../../../cache-memory
+  KvStoreSql: ../../../../../kv-store-sql
+  SQLite: ../../../../../sqlite
+  Http: ../../../../../http-server
+  HttpDispatch: ../../../../../http-dispatch
+  Ui: ../../../../../ui
+  UiReact: ../../../../../ui-react
+secrets: { adminPassword: { env: ADMIN_PASSWORD, type: string, minLength: 15 } }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+targets:
+  - !ref schema
+  - name: firstAdministrator
+    invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref realm }
+    inputs: { identifier: ada, name: Ada, password: !cel "secrets.adminPassword" }
+  - !ref server
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Users.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: Roles.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref userTable, !ref assignmentTable]
+---
+kind: KvStoreSql.Store
+metadata: { name: records }
+connection: !ref db
+table: account_records
+---
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 1800s
+absoluteLifetime: 43200s
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: sessionCookie }
+name: session
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: workshop
+users: { kind: Users.UserStore, connection: !ref db, schema: !ref schema, table: !ref userTable }
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: !ref counters, limit: 10, window: 15m }
+signUp: {}
+administration:
+  policy:
+    kind: Authz.RbacPolicy
+    permissions: { kind: Authz.Permissions, permissions: { users.read: {}, users.manage: {} } }
+    roles: [{ kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.read, users.manage] } } }]
+    assignments: [{ kind: Roles.AssignmentStore, connection: !ref db, schema: !ref schema, table: !ref assignmentTable }]
+  setup: { role: administrator }
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref sessionCookie
+budget: { kind: RateLimit.Budget, store: !ref counters, limit: 30, window: 10m }
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: userApi }
+realm: !ref realm
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Workshop
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Workshop
+      children:
+        - { kind: Ui.Link, text: Your account, to: { kind: Ui.Navigate, href: { path: !ref accountPages } } }
+        - { kind: Ui.Link, text: Users, to: { kind: Ui.Navigate, href: { path: !ref userManager } } }
+        - { kind: AccountsUi.SignInForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: Ui.Link, text: Join the workshop, to: { kind: Ui.Navigate, href: { path: !ref joinPage } } }
+    - kind: Ui.Page
+      metadata: { name: joinPage }
+      path: /join
+      title: Join the workshop
+      children: [{ kind: AccountsUi.SignUpForm, api: !ref accountApi, basePath: /api/account }]
+    - kind: Ui.Page
+      path: /password
+      title: Change your password
+      children: [{ kind: AccountsUi.ChangePasswordForm, api: !ref accountApi, basePath: /api/account }]
+  mounts:
+    - { path: /account, router: !ref accountPages }
+    - { path: /users, router: !ref userManager }
+---
+kind: AccountsUi.AccountPages
+metadata: { name: accountPages }
+api: !ref accountApi
+basePath: /api/account
+---
+kind: AccountsUi.UserManager
+metadata: { name: userManager }
+api: !ref userApi
+basePath: /api/users
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+trustProxy: 1
+mounts:
+  - { path: /api/account, mount: !ref accountApi, authentication: { anonymous: allow } }
+  - path: /api/users
+    mount: !ref userApi
+    authentication:
+      verifiers:
+        - verifier: { kind: Session.Verifier, sessions: !ref sessions }
+          from: { kind: Http.FromCookie, cookie: !ref sessionCookie, scheme: Session }
+  - { path: /, mount: !ref app, authentication: { anonymous: allow } }

@@ -29,6 +29,14 @@ describe("resource rules — coReferrers", () => {
     ]);
   }, 120_000);
 
+  it("counts a declaration written inline once, however many template entries it is handed to", async () => {
+    expect(await findings("copies/telo.yaml")).toEqual([]);
+    expect(await findings("copies/twice.yaml")).toEqual([
+      "RESOURCE_RULE_VIOLATED left claim",
+      "RESOURCE_RULE_VIOLATED right claim",
+    ]);
+  }, 120_000);
+
   it("skips, rather than passes, where the slot names a library's kind-only input", async () => {
     expect(await findings("input/telo.yaml")).toEqual([
       "RESOURCE_RULE_SKIPPED first bucket",

@@ -24,6 +24,7 @@ control's **sub-parts** are the only other parts it may draw.
 | Control | Group | Root part | Sub-parts |
 | --- | --- | --- | --- |
 | `TextInput` | Entry | `input`, `filter-input`, `picker-search`, `range-search` | — |
+| `PasswordInput` | Entry | `input`, `filter-input` | — |
 | `NumberInput` | Entry | `input`, `filter-input` | — |
 | `TextArea` | Entry | `textarea` | — |
 | `DateInput` | Entry | `input`, `filter-input` | — |
@@ -36,10 +37,10 @@ control's **sub-parts** are the only other parts it may draw.
 | `Checkbox` | Choice | `checkbox` | `icon` |
 | `Switch` | Choice | `switch`, `filter-toggle` | — |
 | `Slider` | Choice | `slider`, `filter-slider` | `slider-value`, `filter-slider-value` |
-| `OptionGroup` | Choice | `options`, `filter-options`, `filters-presets` | `option`, `filter-option`, `filters-preset` |
-| `Select` | Choice | `select`, `filter-select` | `select-content`, `select-item`, `icon` |
-| `MultiSelect` | Choice | `select`, `filter-select` | `select-content`, `select-item`, `icon` |
-| `Combobox` | Choice | `search-input` | `combobox-content`, `combobox-group`, `combobox-item`, `icon` |
+| `OptionGroup` | Choice | `options`, `filter-options`, `filters-presets` | `option`, `filter-option`, `filters-preset`, `option-hint` |
+| `Select` | Choice | `select`, `filter-select` | `select-content`, `select-item`, `icon`, `option-hint` |
+| `MultiSelect` | Choice | `select`, `filter-select` | `select-content`, `select-item`, `icon`, `option-hint` |
+| `Combobox` | Choice | `search-input` | `combobox-content`, `combobox-group`, `combobox-item`, `icon`, `option-hint` |
 | `Listbox` | Choice | `picker-list` | `picker-option`, `option-hint` |
 | `Dialog` | Overlay | `surface` | `surface-overlay` |
 | `Drawer` | Overlay | `surface` | `surface-overlay` |
@@ -72,6 +73,11 @@ A `Slider` may draw its position as text — `valueText` where it is given, else
 `filter-slider-value` under `filter-slider`, marked `aria-hidden`, since the
 thumb already announces it. A slider that does not draw it is still complete.
 
+An option's `hint` is drawn in the optional sub-part `option-hint`, under its
+label: the label alone names the option and the hint describes it, and a
+select's trigger reads the label alone. A control that does not draw it is still
+complete, unless the contract gave that control `hint` before.
+
 ## What a control receives and what it owns
 
 | | The renderer | The control |
@@ -92,6 +98,18 @@ first entry's while nothing is chosen), cut to the viewport and scrolled; it
 opens beside the trigger by touch, where too little of the list would show, and
 while options are `loading` or `hasMore`. Every other built-in list opens beside
 what it is placed against.
+
+## Passwords
+
+`PasswordInput` draws a password box: its text is masked unless `revealed`. The
+button showing the text, its words and the `revealed` state are the renderer's,
+so a set draws only the box, and a set without `PasswordInput` — whatever its
+`TextInput` — leaves the built-in one drawing it. A shown password is still one:
+the box is not corrected, capitalized or spell-checked.
+
+`TextInput` and `PasswordInput` receive `autocomplete`, an HTML autofill token,
+where the field names one; absent, the box turns autofill off. A `TextInput`
+ignoring it keeps autofill off.
 
 ## Values
 
@@ -116,7 +134,9 @@ decides what changes.
   where there is more.
 - `onCommit()` — the entry is meant: Enter or leaving a text box, letting go of
   a slider. Reported after the `onChange` it means. A text box given
-  `onCommit` does nothing else with Enter.
+  `onCommit` does nothing else with Enter. What Enter does beyond the commit is
+  the renderer's: in a form it [submits](app.md#forms), so a control using Enter
+  for something else reports no `onCommit` for that press.
 - `onDismiss(key, reason)` — a toast would go: `reason` is `escape`, or
   `close` for its dismiss button and a swipe, never `outside`. The toast stays
   until the renderer drops it from `items`.
@@ -132,6 +152,7 @@ decides what changes.
 | Control | Intents, and the prop each sets |
 | --- | --- |
 | `TextInput` | `onChange` → `value`, `onCommit` |
+| `PasswordInput` | `onChange` → `value`, `onCommit` |
 | `NumberInput` | `onChange` → `value`, `onCommit` |
 | `TextArea` | `onChange` → `value` |
 | `DateInput` | `onChange` → `value`, `onCommit` |
@@ -224,7 +245,8 @@ the WAI-ARIA combobox pattern with a list popup: the box (`role="combobox"`,
 the `search-input` part, carrying `id` and the semantics) **keeps the focus**
 the whole time, and names the highlighted entry as its
 `aria-activedescendant`, so the list is never tabbed into or focused. The
-renderer draws what surrounds the box — the chips of a search box sit before
+renderer draws what surrounds the box — the chips of a search box, and those of
+a list field's [chosen values](styling.md#form), sit before
 it, inside the element `anchor` names, which the list is placed against; the
 box itself is the anchor when it is not given.
 
@@ -557,6 +579,8 @@ no terms of the contract.
 | --- | --- | --- | --- |
 | `TextInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `TextInput` | `data-invalid` | `true` | its root |
+| `PasswordInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
+| `PasswordInput` | `data-invalid` | `true` | its root |
 | `NumberInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `NumberInput` | `data-invalid` | `true` | its root |
 | `TextArea` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
@@ -673,6 +697,20 @@ export interface TextInputProps extends Semantics {
   onChange(value: string): void;
   /** Given, the text is meant on Enter and on leaving the control, and Enter does nothing else. */
   onCommit?(): void;
+  /** The HTML autofill token of what is typed; absent, autofill is off. */
+  autocomplete?: string;
+}
+
+/** A password box: the text is masked unless `revealed`. The button showing it is the renderer's. */
+export interface PasswordInputProps extends Semantics {
+  part: "input" | "filter-input";
+  name?: string;
+  value: string;
+  onChange(value: string): void;
+  onCommit?(): void;
+  autocomplete?: string;
+  /** Whether the text is shown. */
+  revealed: boolean;
 }
 
 export interface NumberInputProps extends Semantics {
@@ -866,7 +904,8 @@ export interface OptionGroupProps extends Semantics {
   };
   /** Any number chosen, or at most one. */
   multiple: boolean;
-  options: Option[];
+  /** `hint`: finished text drawn under the label. */
+  options: (Option & { hint?: string })[];
   /** The chosen keys. */
   value: string[];
   onChange(value: string[]): void;
@@ -874,7 +913,8 @@ export interface OptionGroupProps extends Semantics {
 
 export interface SelectProps extends Semantics {
   part: "select" | "filter-select";
-  options: Option[];
+  /** `hint`: finished text drawn under the label in the list, never in the trigger. */
+  options: (Option & { hint?: string })[];
   /** The chosen key, or `""`. */
   value: string;
   /** Shown while nothing is chosen. */
@@ -894,7 +934,8 @@ export interface SelectProps extends Semantics {
 
 export interface MultiSelectProps extends Semantics {
   part: "select" | "filter-select";
-  options: Option[];
+  /** `hint`: finished text drawn under the label in the list, never in the trigger. */
+  options: (Option & { hint?: string })[];
   /** The chosen keys, in the options' order. */
   value: string[];
   placeholder: string;
@@ -908,7 +949,7 @@ export interface MultiSelectProps extends Semantics {
 
 /** One entry of a combobox's list. */
 export interface ComboboxEntry extends Option {
-  /** Finished text drawn beside the label. */
+  /** Finished text drawn with the label. */
   hint?: string;
   /** Given, the entry is checkable and says whether it is checked; without it, it is picked and nothing more. */
   checked?: boolean;
@@ -1153,6 +1194,7 @@ export interface IconProps {
  *  exports each under its name. */
 export interface Controls {
   TextInput: ComponentType<TextInputProps>;
+  PasswordInput: ComponentType<PasswordInputProps>;
   NumberInput: ComponentType<NumberInputProps>;
   TextArea: ComponentType<TextAreaProps>;
   DateInput: ComponentType<DateInputProps>;

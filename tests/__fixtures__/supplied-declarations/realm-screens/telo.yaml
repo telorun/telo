@@ -1,0 +1,10 @@
+# A ready router over a realm its importer supplies.
+kind: Telo.Library
+metadata: { name: RealmScreens, version: 1.0.0, description: Test fixture router over a supplied realm. }
+imports: { Acme: ../acme }
+resources: { realm: { kind: Acme.Realm } }
+exports: { resources: [pages] }
+---
+kind: Acme.RealmRouter
+metadata: { name: pages }
+realm: !ref realm

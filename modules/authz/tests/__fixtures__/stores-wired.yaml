@@ -31,3 +31,13 @@ kind: Authz.Assign
 metadata: { name: assign }
 store: !ref assignments
 policy: !ref rbac
+---
+kind: Authz.DeleteRole
+metadata: { name: deleteRole }
+store: !ref roles
+policy: !ref rbac
+---
+kind: Authz.Unassign
+metadata: { name: unassign }
+store: !ref assignments
+policy: !ref rbac

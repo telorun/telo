@@ -938,7 +938,11 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `slider` | a number entered by dragging between its `minimum` and `maximum` |
 | `slider-value` | the slider's position as text, after its track |
 | `options-more` | the button reading more options of a choice drawn side by side, while its source has more; in a picker's surface, where a route answered five pages in a row with no option |
-| `option-hint` | the hint an option source gives beside an option's label |
+| `option-hint` | the hint an option source gives an option, under its label |
+| `chips` | a list field chosen from a list: its chosen values as chips, in the order chosen, then the `search-input` typed into to find more, its list the `Combobox` control's. It grows line by line with its chips and never scrolls or cuts them; `aria-busy` while options are read |
+| `chip` | one chosen value: its label, cut with an ellipsis only when it alone is longer than the box, and its `chip-remove` |
+| `chip-remove` | the button taking that value off, an icon, named `Remove <label>`; reached from the box by the arrow keys, not by Tab |
+| `field-reveal` | the button over the end of a password box showing what is typed in it and masking it again: an eye, struck out while the text is shown, named by `ui`'s `showPassword` or `hidePassword`; a look runs the box on under it |
 | `entries` | a key-value or repeater field's rows and the button adding one, inside the field's `field-group` |
 | `entry` | one row: its key box, its value's control or `held-value`, and its `entry-remove`; a repeater's holds its `entry-move-up`, `entry-move-down` and `entry-record` as well |
 | `entry-add` | the button adding a row |
@@ -971,7 +975,7 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `picker-trigger` | the button opening the surface the options are chosen in |
 | `picker-search` | the search box in that surface; absent when the source searches nothing (its collection declares no `query.search` and no written pair) |
 | `picker-list` | the options read so far, scrolled for more |
-| `picker-empty` | what a picker says when its source offers nothing |
+| `picker-empty` | what a picker says when its source offers nothing, and what is said under `chips` when nothing is found |
 | `picker-option` | one option, `on` while chosen |
 
 ### Date range
@@ -1086,7 +1090,7 @@ a `tag` or the `input` inside the box, so one ring is drawn.
 | `search-box` | under `Ui.SearchBoxPlacement`, the one box of the bar: its chips, then the input; `data-reason` names why the text typed is not a token while nothing is offered for it |
 | `search-token` | a chip in it: the search (`Search: <text>`), or a filter holding a value |
 | `search-token-remove` | the button in it that clears that filter, an icon |
-| `search-input` | the box's input, the root of the `Combobox` control |
+| `search-input` | the box's input, the root of the `Combobox` control; the box a value is typed into among `chips` too |
 
 **Changed:** a bar's controls are inside `filters-bar` and what it filters
 inside `filters-content`; both were direct children of `filters`. A rule
@@ -1172,7 +1176,8 @@ opening with anything else starts under the button.
 A form inside a surface fills its `surface-body`, so its `form-actions` stays
 at the surface's bottom edge — under a form shorter than the surface, and over
 one that scrolls — and a confirmation's is its footer. Cancel is always there, and nothing dismisses a
-surface while its form is being sent.
+surface while its form is being sent. A form in a `card` inside a surface is the card's: its
+`form-actions` stays in the card under its fields, drawn as on a page, and no footer.
 
 Where each sits:
 
@@ -1251,7 +1256,7 @@ listed.
 | Attribute | Values | On |
 | --- | --- | --- |
 | `data-state="…"` | `idle`, `loading`, `error`, `empty`, `submitting` | `page`, `listing`, `form`, `filters`, `component`, `row-action`, `button`, `markdown`, `chat`, `chart` |
-| `data-invalid="…"` | `true`, while what it holds is refused; the control inside carries its own | `field`, `picker`, `range-control`, `row-field` |
+| `data-invalid="…"` | `true`, while what it holds is refused; the control inside carries its own | `field`, `chips`, `picker`, `range-control`, `row-field` |
 | `data-parameters="…"` | `true`, on a form writing its values to the page's address | `form` |
 | `data-dirty="…"` | `true`, while it holds input that is not saved | `form` |
 | `data-compact="…"` | `true`, while the viewport is below the application's `compactBelow` | `app`, `layout` |
@@ -1260,7 +1265,7 @@ listed.
 | `data-placement="…"` | `above`, `aside`, `collapsible`, `overlay`: where the bar's controls sit now — its compact placement's below the application's `compactBelow` | `filters` |
 | `data-active="…"` | `true`, while one of its filters holds a value | `filter`, `filter-chip` |
 | `data-pending="…"` | `true`, while what was entered in a control is not yet applied: typed text not committed, a pause under `apply: typing`, a control changed before Apply under `apply: button`; an inline field's write sent and not yet answered | `filters`, `row-field` |
-| `data-size="…"` | a step, `xs`, `sm`, `md`, `lg` or `xl`: the size of the form, filters, listing, chat, navbar or navigation column the part is drawn in, and of every button, link button, chip and control part inside it — a button outside every sized element carries the application's `buttonSize`; a width, `sm`, `md`, `lg` or `full` — a dialog's, a drawer's or a panel's; `sm`, `md` or `lg` — how wide a card layout's cards are, or a split view's aside. A part carries one meaning, never both | `surface`, `cards-layout`, `aside`, `aside-toggle`, `badge`, `button`, `calendar-next`, `calendar-period`, `calendar-prev`, `cancel`, `chart-clear`, `chart-menu`, `chart-toolbar`, `collapsible-toggle`, `field-clear`, `form-reset`, `chat`, `chat-approval-toggle`, `chat-approve`, `chat-attach`, `chat-attachment-remove`, `chat-branch-next`, `chat-branch-previous`, `chat-continue`, `chat-copy`, `chat-edit`, `chat-reasoning-toggle`, `chat-regenerate`, `chat-reject`, `chat-retry`, `chat-send`, `chat-starter`, `chat-stop`, `chat-tool-preview`, `chat-tool-toggle`, `command`, `filter-chip`, `filter-remove`, `filters`, `filters-add`, `filters-apply`, `filters-reset`, `filters-toggle`, `form`, `link`, `listing`, `listing-create`, `listing-sort-option`, `load-more`, `markdown-code-copy`, `media-viewer-next`, `media-viewer-previous`, `media-viewer-zoom-in`, `media-viewer-zoom-out`, `media-viewer-zoom-reset`, `nav-column`, `nav-menu`, `navbar`, `options-more`, `pager-next`, `pager-prev`, `picker-trigger`, `range-all-toggle`, `range-make-default`, `range-next`, `range-pin`, `range-preset`, `range-previous`, `range-reset-default`, `range-trigger`, `record-create`, `record-move`, `retry`, `row-action`, `row-delete`, `row-edit`, `row-menu`, `search-token-remove`, `submit`, `summary-chip-remove`, `surface-close`, `table-sort`, `timeline-next`, `timeline-prev`, `timeline-scale`, `tree-toggle` |
+| `data-size="…"` | a step, `xs`, `sm`, `md`, `lg` or `xl`: the size of the form, filters, listing, chat, navbar or navigation column the part is drawn in, and of every button, link button, chip and control part inside it — a button outside every sized element carries the application's `buttonSize`; a width, `sm`, `md`, `lg` or `full` — a dialog's, a drawer's or a panel's; `sm`, `md` or `lg` — how wide a card layout's cards are, or a split view's aside. A part carries one meaning, never both | `surface`, `cards-layout`, `aside`, `aside-toggle`, `badge`, `button`, `calendar-next`, `calendar-period`, `calendar-prev`, `cancel`, `chart-clear`, `chart-menu`, `chart-toolbar`, `collapsible-toggle`, `field-clear`, `field-reveal`, `form-reset`, `chips`, `chip-remove`, `chat`, `chat-approval-toggle`, `chat-approve`, `chat-attach`, `chat-attachment-remove`, `chat-branch-next`, `chat-branch-previous`, `chat-continue`, `chat-copy`, `chat-edit`, `chat-reasoning-toggle`, `chat-regenerate`, `chat-reject`, `chat-retry`, `chat-send`, `chat-starter`, `chat-stop`, `chat-tool-preview`, `chat-tool-toggle`, `command`, `filter-chip`, `filter-remove`, `filters`, `filters-add`, `filters-apply`, `filters-reset`, `filters-toggle`, `form`, `link`, `listing`, `listing-create`, `listing-sort-option`, `load-more`, `markdown-code-copy`, `media-viewer-next`, `media-viewer-previous`, `media-viewer-zoom-in`, `media-viewer-zoom-out`, `media-viewer-zoom-reset`, `nav-column`, `nav-menu`, `navbar`, `options-more`, `pager-next`, `pager-prev`, `picker-trigger`, `range-all-toggle`, `range-make-default`, `range-next`, `range-pin`, `range-preset`, `range-previous`, `range-reset-default`, `range-trigger`, `record-create`, `record-move`, `retry`, `row-action`, `row-delete`, `row-edit`, `row-menu`, `search-token-remove`, `submit`, `summary-chip-remove`, `surface-close`, `table-sort`, `timeline-next`, `timeline-prev`, `timeline-scale`, `tree-toggle` |
 | `data-frame="…"` | `framed`, `flush`: a split view's aside, or a list layout, drawn as a bordered panel of its own spaced from its neighbours, or with no frame and no gap, set against its neighbour by a divider | `split`, `aside`, `list-layout` |
 | `data-display="…"` | `inline`, `menu`: a record's actions drawn as buttons, or folded into one menu button | `row-actions` |
 | `data-embedded="…"` | `true`, on a part that draws a frame of its own (an outer border, radius and background) while it is the direct content of a flush split view's aside or content, or — a listing or a `list` node — the direct child of a `card`; a listing's layout counts as its listing. It then draws none, the frame around it being the one panel. A `list` node is marked in a card alone and a `chat` in a split view alone | `chat`, `list-layout`, `table-frame`, `tree-layout`, `calendar-grid` |

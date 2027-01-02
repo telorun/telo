@@ -4,6 +4,8 @@
 # holds a table `probes` with a text column `id`, and `makeReadOnly`, a hook that makes the `password_hash`
 # column of `users` refuse every write (the engine decides how; only `readOnly` calls it). `readOnly` is run last by an
 # application of its own, `read-only-warning-suite` judging what that one logged.
+# `legacyUsers` and `legacyReplica` are two stores over a table `legacy_users`, which the run creates in the
+# published layout, fills with `legacySeed` and only then lists in the schema.
 kind: Telo.Library
 metadata:
   name: IdentitySqlUserStoreSuite
@@ -20,7 +22,9 @@ resources:
   users: { kind: Identity.UserStore, description: The store over the suite's user table. }
   connection: { kind: Sql.Connection, description: The connection the store and the `probes` table live on. }
   makeReadOnly: { kind: Telo.Sequence, description: Makes the `password_hash` column of the user table refuse every write. }
-exports: { resources: [transactions, concurrentRenames, rehashCost, readOnly] }
+  legacyUsers: { kind: Identity.UserStore, description: A store over the table of the published layout. }
+  legacyReplica: { kind: Identity.UserStore, description: A second replica's store over that table. }
+exports: { resources: [transactions, concurrentRenames, rehashCost, forgedTails, legacySeed, legacyFill, readOnly] }
 ---
 kind: Crypto.PasswordHash
 metadata: { name: hasherOld }
@@ -68,6 +72,121 @@ steps:
         costBefore: [{ identifier: cost.disabled@example.com, cost: "04" }, { identifier: cost.weak@example.com, cost: "04" }]
         logins: [true, { refused: true, reason: disabled }]
         costAfter: [{ identifier: cost.disabled@example.com, cost: "05" }, { identifier: cost.weak@example.com, cost: "05" }]
+---
+kind: Identity.ListUsers
+metadata: { name: listUsers }
+store: !ref users
+---
+# A cursor is the client's text. One naming a date that does not exist, or an identifier holding a NUL,
+# is refused as invalid before any statement binds it, where an engine would fail on it.
+kind: Telo.Sequence
+metadata: { name: forgedTails }
+steps:
+  - name: instantAttempt
+    try:
+      - { name: instantTry, invoke: !ref listUsers, inputs: { sort: { by: createdAt }, cursor: eyJ2IjoyLCJxIjpbbnVsbCxudWxsLCJjcmVhdGVkQXQiLCJhc2NlbmRpbmciXSwidCI6IltcIjIwMjYtMDItMzAgMTA6MDA6MDArMDBcIixcInVzclwiXSJ9 } }
+      - { name: instantUnreachable, value: no error }
+    catch:
+      - { name: instant, value: !cel "error.code" }
+  - name: identifierAttempt
+    try:
+      - { name: identifierTry, invoke: !ref listUsers, inputs: { sort: { by: name }, cursor: eyJ2IjoyLCJxIjpbbnVsbCxudWxsLCJuYW1lIiwiYXNjZW5kaW5nIl0sInQiOiJbXCJhXCIsXCJhXFx1MDAwMGJcIl0ifQ } }
+      - { name: identifierUnreachable, value: no error }
+    catch:
+      - { name: identifier, value: !cel "error.code" }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.instant.result, steps.identifier.result]"
+      expected: [ERR_IDENTITY_CURSOR_INVALID, ERR_IDENTITY_CURSOR_INVALID]
+---
+# Rows as a published store wrote them: more of them than one statement of the fill writes.
+kind: Telo.Sequence
+metadata: { name: legacySeed }
+steps:
+  - name: people
+    invoke: { kind: Sql.Command, connection: !ref connection }
+    inputs:
+      sql: >-
+        INSERT INTO legacy_users (id, subject, identifier, password_hash, claims, disabled_at, created_at, updated_at) VALUES
+        ('l1', 'usr_nikos', 'νικος', NULL, '{}', NULL, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'),
+        ('l2', 'usr_ada', 'ada', NULL, '{}', NULL, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+  - name: others
+    invoke: { kind: Sql.Command, connection: !ref connection }
+    inputs:
+      sql: >-
+        INSERT INTO legacy_users (id, subject, identifier, password_hash, claims, disabled_at, created_at, updated_at)
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 600)
+        SELECT 'f' || i, 'usr_filler' || i, 'filler' || i, NULL, '{}', NULL, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z' FROM n
+---
+kind: Identity.ListUsers
+metadata: { name: listLegacy }
+store: !ref legacyUsers
+---
+kind: Identity.ListUsers
+metadata: { name: listLegacyReplica }
+store: !ref legacyReplica
+---
+# The first search finds rows written without a folded identifier: inside a caller's transaction the fill
+# is part of it and is undone with it, two replicas filling at once agree, and no user counts as changed.
+kind: Telo.Sequence
+metadata: { name: legacyFill }
+steps:
+  - name: rolledBackAttempt
+    try:
+      - name: rolledBackTry
+        invoke:
+          kind: Sql.Transaction
+          connection: !ref connection
+          steps:
+            kind: Telo.Sequence
+            steps:
+              - { name: searched, invoke: !ref listLegacy, inputs: { search: ΝΙΚΟΣ } }
+              - { name: unfilled, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT id FROM legacy_users WHERE folded_identifier IS NULL" } }
+              - name: undo
+                throw: { code: ROLLBACK, message: Undo the fill., data: { found: !cel "steps.searched.result.total", unfilled: !cel "size(steps.unfilled.result.rows)" } }
+      - { name: rolledBackUnreachable, value: no error }
+    catch:
+      - { name: rolledBack, value: !cel "error.data" }
+  - { name: afterRollback, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT id FROM legacy_users WHERE folded_identifier IS NULL" } }
+  - name: together
+    invoke:
+      kind: Run.Projection
+      concurrency: 2
+      collection: [{ first: true }, { first: false }]
+      steps:
+        - name: found
+          if: !cel "item.first"
+          then:
+            - { name: nikos, invoke: !ref listLegacy, inputs: { search: νικοσ } }
+            - { name: nikosRow, value: !cel "steps.nikos.result.users" }
+          else:
+            - { name: ada, invoke: !ref listLegacyReplica, inputs: { search: ADA } }
+            - { name: adaRow, value: !cel "steps.ada.result.users" }
+      outputs:
+        users: !cel "item.first ? steps.nikosRow.result : steps.adaRow.result"
+  - { name: everyone, invoke: !ref listLegacyReplica, inputs: { search: filler, limit: 1 } }
+  - { name: unfilledAfter, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT id FROM legacy_users WHERE folded_identifier IS NULL" } }
+  - { name: touched, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT id FROM legacy_users WHERE updated_at <> created_at" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        inTransaction: !cel "steps.rolledBack.result"
+        afterRollback: !cel "size(steps.afterRollback.result.rows)"
+        found: !cel "steps.together.result.map(r, r.users.map(u, u.identifier))"
+        unchanged: !cel "steps.together.result.all(r, r.users.all(u, u.updatedAt == timestamp('2026-01-01T00:00:00Z')))"
+        everyone: !cel "steps.everyone.result.total"
+        unfilled: !cel "size(steps.unfilledAfter.result.rows)"
+        touched: !cel "size(steps.touched.result.rows)"
+      expected:
+        inTransaction: { found: 1, unfilled: 0 }
+        afterRollback: 602
+        found: [[νικος], [ada]]
+        unchanged: true
+        everyone: 600
+        unfilled: 0
+        touched: 0
 ---
 # A caller that catches a taken identifier inside its transaction goes on and commits.
 kind: Telo.Sequence

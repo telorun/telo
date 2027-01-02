@@ -1,0 +1,156 @@
+# Every write of the role screens, done in Google Chrome.
+kind: Telo.Application
+metadata: { name: AuthzUiScreensInABrowser, version: 1.0.0, description: Roles are created, changed, deleted, given and taken away on the screens. }
+imports: { Pw: ../../../playwright-local, App: ../../../app, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: desk }, source: ../__fixtures__/role-desk/telo.yaml, ports: { http: 0 } }
+  # The header the proxy in front of the application would add.
+  - { kind: Pw.Session, metadata: { name: tab }, host: !ref browser, viewport: { width: 1280, height: 900 }, extraHeaders: { x-forwarded-user: ada } }
+targets: [!ref desk]
+steps:
+  - name: openList
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/roles" }
+  - name: listed
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "1–29 of 29" }
+  - name: newRole
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "text=New role" }
+  - name: name
+    invoke: { kind: Pw.TypeText, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[role=dialog] [name=name]", text: support }
+  - name: openPermissions
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[role=dialog] [role=combobox]" }
+  - name: choosePermission
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[role=option]:has-text('notes.read')" }
+  - name: closeChoices
+    invoke: { kind: Pw.PressKey, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", key: Escape }
+  # Escape closed the list alone, so the drawer still holds the chosen permission.
+  - name: chosen
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", function: "() => [...document.querySelectorAll('[role=dialog] [data-telo-part=chip]')].map((chip) => chip.textContent)" }
+  - name: create
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[role=dialog] button[type=submit]" }
+  - name: createdToast
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "Role created." }
+  - name: createdRow
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "1–30 of 30" }
+  - name: created
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", function: "async () => (await fetch('/api/roles/support')).json()" }
+  # A page of the application's own, whose variable is `{name}`.
+  - name: openRole
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/named/support" }
+  - name: roleShown
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "Delete role" }
+  - name: describe
+    invoke: { kind: Pw.TypeText, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[name=description]", text: Helps people }
+  - name: save
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "button[type=submit]" }
+  - name: savedToast
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "Role saved." }
+  - name: edited
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", function: "async () => (await fetch('/api/roles/support')).json()" }
+  - name: openPerson
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/people/bob" }
+  - name: noRoles
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "No roles yet." }
+  - name: openPicker
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[data-telo-part=field] button" }
+  - name: pick
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[role=dialog] >> text=support" }
+  - name: add
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "button:has-text('Add role')" }
+  - name: added
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "Remove" }
+  - name: assigned
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", function: "async () => (await fetch('/api/roles/-/assignments?subject=bob')).json()" }
+  - name: remove
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "button:has-text('Remove')" }
+  - name: removed
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "No roles yet." }
+  - name: unassigned
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", function: "async () => (await fetch('/api/roles/-/assignments?subject=bob')).json()" }
+  - name: openAgain
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/roles/support" }
+  - name: deletable
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "Delete role" }
+  - name: delete
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "button:has-text('Delete role')" }
+  - name: confirm
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[role=alertdialog] button:has-text('Delete role')" }
+  - name: goneText
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "This role no longer exists." }
+  - name: afterDelete
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", function: "async () => (await fetch('/api/roles')).json()" }
+  # A taken name, last: the page holds what was typed and asks before it is left.
+  - name: openNew
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/new-role" }
+  - name: newShown
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "Permissions" }
+  - name: takenName
+    invoke: { kind: Pw.TypeText, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "[name=name]", text: role01 }
+  - name: createAgain
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", target: "button[type=submit]" }
+  - name: taken
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", text: "A role with this name already exists." }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        chosen: !cel "steps.chosen.result.value"
+        created: !cel "steps.created.result.value"
+        edited: !cel "steps.edited.result.value.description"
+        assigned: !cel "steps.assigned.result.value.assignments.map(a, a.role)"
+        unassigned: !cel "steps.unassigned.result.value.assignments"
+        afterDelete: !cel "steps.afterDelete.result.value.total"
+      expected:
+        chosen: [notes.read]
+        created: { name: support, description: null, permissions: [notes.read], editable: true }
+        edited: Helps people
+        assigned: [support]
+        unassigned: []
+        afterDelete: 29

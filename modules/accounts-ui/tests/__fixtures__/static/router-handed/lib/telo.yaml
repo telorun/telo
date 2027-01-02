@@ -1,0 +1,12 @@
+# The ready sign-in pages declared by a library, over the API its importer hands it.
+kind: Telo.Library
+metadata: { name: SignInMount, version: 1.0.0, description: The sign-in pages over the account API it is handed. }
+lang: en
+imports: { AccountsUi: ../../../../.. }
+resources: { api: { kind: AccountsUi.AccountApi, description: The account API. } }
+exports: { resources: [pages] }
+---
+kind: AccountsUi.SignInPages
+metadata: { name: pages }
+api: !ref api
+basePath: /api/account

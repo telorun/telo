@@ -33,6 +33,7 @@ targets:
   - !ref Suite.management
   - !ref Suite.shadowing
   - !ref Suite.issuers
+  - !ref Suite.taking
   - !ref Suite.outage
 ---
 kind: Postgres.Connection

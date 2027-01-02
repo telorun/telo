@@ -1,0 +1,58 @@
+# What the example's tests do as a person would: call the app as its own pages do, and open the mailbox.
+kind: Telo.Library
+metadata: { name: Visitor, version: 1.0.0, description: Calls the accounts example as a browser does and reads its mailbox. }
+imports: { HttpClient: ../../../../../modules/http-client }
+exports: { resources: [call, mailed] }
+---
+kind: HttpClient.Request
+metadata: { name: request }
+throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: call }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url]
+    properties:
+      url: { type: string }
+      method: { type: string, enum: [GET, POST, PUT, PATCH, DELETE] }
+      body: { type: object, additionalProperties: true }
+      cookie: { type: string }
+steps:
+  - name: sent
+    invoke: !ref request
+    inputs: !cel >-
+      {'url': inputs.url, 'method': inputs.?method.orValue('GET'),
+       'headers': {'sec-fetch-site': 'same-origin', 'cookie': inputs.?cookie.orValue('')},
+       ?'body': inputs.?body}
+outputs:
+  status: !cel "steps.sent.result.status"
+  body: !cel "steps.sent.result.?body.orValue(null)"
+  cookie: !cel "string(steps.sent.result.headers[?'set-cookie'].orValue('')).split(';')[0]"
+---
+# The newest mail to an address with a given subject; it fails until there is one, so a step retries it.
+kind: Telo.Sequence
+metadata: { name: mailed }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [app, to, subject]
+    properties: { app: { type: string }, to: { type: string }, subject: { type: string } }
+steps:
+  - name: read
+    invoke: !ref request
+    inputs: { url: !cel "inputs.app + '/api/mailbox'" }
+  - name: found
+    value: !cel "steps.read.result.body.messages.filter(m, m.to == inputs.to && m.subject.startsWith(inputs.subject))"
+  - name: missing
+    if: !cel "size(steps.found.result) == 0"
+    then:
+      - { name: none, throw: { code: MAIL_NOT_ARRIVED, message: !interpolate "no '${{ inputs.subject }}' mail to ${{ inputs.to }} yet" } }
+outputs:
+  # The secret a mailed link ends in.
+  token: !cel "string(steps.found.result[0].link).split('/')[size(string(steps.found.result[0].link).split('/')) - 1]"

@@ -1,0 +1,163 @@
+kind: Telo.Application
+metadata:
+  name: AccountsMailsTest
+  version: 1.0.0
+  description: |
+    How the mails are worded: in English, in the language an operation is given, in the
+    application's own words where it rewords a key, and by a composer of its own, which is
+    handed the whole request and whose answer is sent.
+
+    This application is the module's completeness proof: it serves all fourteen shipped
+    languages, and `telo check` on it reports no MESSAGE_TRANSLATION_MISSING.
+lang: en
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  Identity: ../../identity
+  KvStoreMemory: ../../kv-store-memory
+  Mail: ../../mail
+  Assert: ../../assert
+translations:
+  catalogs:
+    - !ref Accounts.chineseTranslations
+    - !ref Accounts.dutchTranslations
+    - !ref Accounts.frenchTranslations
+    - !ref Accounts.germanTranslations
+    - !ref Accounts.hindiTranslations
+    - !ref Accounts.italianTranslations
+    - !ref Accounts.japaneseTranslations
+    - !ref Accounts.koreanTranslations
+    - !ref Accounts.polishTranslations
+    - !ref Accounts.portugueseTranslations
+    - !ref Accounts.russianTranslations
+    - !ref Accounts.spanishTranslations
+    - !ref Accounts.turkishTranslations
+    - !ref Accounts.ukrainianTranslations
+    - !ref wording
+targets: [!ref languages, !ref composes, !ref lifetimes]
+---
+kind: Accounts.Translations
+metadata: { name: wording }
+lang: de
+messages: { passwordResetSubject: "Passwort vergessen? ({$host})" }
+---
+kind: Telo.Sequence
+metadata: { name: subjectIn }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [email, lang], properties: { email: { type: string }, lang: { type: [string, "null"] } } }
+steps:
+  - { name: user, invoke: !ref Wired.seed, inputs: { identifier: !cel "inputs.email", password: a long password } }
+  - { name: request, invoke: { kind: Accounts.RequestPasswordReset, realm: !ref Wired.realm }, inputs: { email: !cel "inputs.email", lang: !cel "inputs.lang" } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: !cel "inputs.email" }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+outputs: { subject: !cel "steps.mail.result.subject" }
+---
+kind: Telo.Sequence
+metadata: { name: languages }
+steps:
+  - { name: none, invoke: !ref subjectIn, inputs: { email: none@acme.example, lang: null } }
+  - { name: polish, invoke: !ref subjectIn, inputs: { email: polish@acme.example, lang: pl-PL } }
+  - { name: reworded, invoke: !ref subjectIn, inputs: { email: reworded@acme.example, lang: de } }
+  - { name: unserved, invoke: !ref subjectIn, inputs: { email: unserved@acme.example, lang: sv } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.none.result.subject, steps.polish.result.subject, steps.reworded.result.subject, steps.unserved.result.subject]"
+      expected: [Set a new password for desk.example, Ustaw nowe hasło do desk.example, Passwort vergessen? (desk.example), Set a new password for desk.example]
+---
+kind: Mail.Capture
+metadata: { name: branded }
+---
+kind: Accounts.Realm
+metadata: { name: composed }
+name: composed
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref branded
+  linkBaseUrl: https://desk.example
+  linkExpiresIn: 2h
+  composer:
+    kind: Telo.Value
+    metadata: { name: brandedMail }
+    inputType: !ref Accounts.MailRequest
+    outputType: !ref Mail.Message
+    value:
+      to: !cel "inputs.to"
+      subject: !interpolate "${{ inputs.purpose }} in ${{ inputs.lang }}"
+      html: !interpolate "<p>${{ inputs.name == null ? 'nobody' : inputs.name }}</p><a href='${{ inputs.link }}'>Open</a> ${{ inputs.expiresAt == null ? 'never' : 'expires' }}"
+signUp: {}
+---
+kind: Telo.Sequence
+metadata: { name: bothComposed }
+steps:
+  - { name: read, invoke: { kind: Mail.CaptureRead, capture: !ref branded } }
+  - { name: awaited, if: !cel "size(steps.read.result.messages) < 2", then: [{ name: notYet, throw: { code: MAIL_NOT_YET, message: not both mails arrived } }] }
+outputs:
+  messages: !cel "steps.read.result.messages.map(m, [m.subject, regexReplace(m.?html.orValue(''), '[A-Za-z0-9_-]{43}', '<token>')])"
+---
+kind: Telo.Sequence
+metadata: { name: composes }
+steps:
+  - { name: user, invoke: !ref Wired.seed, inputs: { identifier: zoe@acme.example, password: a long password, name: Zoe } }
+  - { name: reset, invoke: { kind: Accounts.RequestPasswordReset, realm: !ref composed }, inputs: { email: zoe@acme.example, lang: pl } }
+  - { name: exists, invoke: { kind: Accounts.RequestSignUp, realm: !ref composed }, inputs: { email: zoe@acme.example } }
+  - { name: sent, invoke: !ref bothComposed, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "['accountExists in en', 'passwordReset in pl'].map(s, steps.sent.result.messages.filter(m, m[0] == s)[0])"
+      expected:
+        - [accountExists in en, "<p>Zoe</p><a href='https://desk.example'>Open</a> never"]
+        - [passwordReset in pl, "<p>Zoe</p><a href='https://desk.example/reset-password/<token>'>Open</a> expires"]
+---
+# Every mail is its expiry, so the two lifetimes can be compared.
+kind: Mail.Capture
+metadata: { name: dated }
+---
+kind: Accounts.Realm
+metadata: { name: timed }
+name: timed
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email:
+  transport: !ref dated
+  linkBaseUrl: https://desk.example
+  linkExpiresIn: 1h
+  invitations: { store: { kind: Identity.MemoryInvitationStore }, expiresIn: 3h }
+  composer:
+    kind: Telo.Value
+    inputType: !ref Accounts.MailRequest
+    outputType: !ref Mail.Message
+    value:
+      to: !cel "inputs.to"
+      subject: !cel "inputs.purpose"
+      text: !cel "inputs.expiresAt == null ? 'never' : string(inputs.expiresAt)"
+administration: { policy: !ref Wired.policy }
+---
+kind: Telo.Sequence
+metadata: { name: bothDated }
+steps:
+  - { name: read, invoke: { kind: Mail.CaptureRead, capture: !ref dated } }
+  - { name: awaited, if: !cel "size(steps.read.result.messages) < 2", then: [{ name: notYet, throw: { code: MAIL_NOT_YET, message: not both mails arrived } }] }
+outputs:
+  invitation: !cel "steps.read.result.messages.filter(m, m.subject == 'invitation')[0].?text.orValue('')"
+  reset: !cel "steps.read.result.messages.filter(m, m.subject == 'passwordReset')[0].?text.orValue('')"
+---
+# An invitation takes its own lifetime: it outlasts a reset link asked for after it.
+kind: Telo.Sequence
+metadata: { name: lifetimes }
+steps:
+  - { name: invite, invoke: { kind: Accounts.SendInvitation, realm: !ref timed }, inputs: { email: uma@acme.example, by: { issuer: null, subject: ada } } }
+  - { name: user, invoke: !ref Wired.seed, inputs: { identifier: ida@acme.example, password: a long password } }
+  - { name: reset, invoke: { kind: Accounts.RequestPasswordReset, realm: !ref timed }, inputs: { email: ida@acme.example } }
+  - { name: sent, invoke: !ref bothDated, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "timestamp(steps.sent.result.invitation) > timestamp(steps.sent.result.reset)"
+      expected: true

@@ -1,0 +1,109 @@
+# accounts-ui's texts in Turkish.
+kind: Telo.TextTranslations
+metadata: { name: turkishTranslations }
+lang: tr
+texts:
+  - { text: "Name or email", translation: "Ad veya e-posta" }
+  - { text: "Password", translation: "Parola" }
+  - { text: "Remember me", translation: "Beni hatırla" }
+  - { text: "Username", translation: "Kullanıcı adı" }
+  - { text: "Email", translation: "E-posta" }
+  - { text: "Name", translation: "Ad" }
+  - { text: "New password", translation: "Yeni parola" }
+  - { text: "Setup token", translation: "Kurulum belirteci" }
+  - { text: "Current password", translation: "Mevcut parola" }
+  - { text: "Signed in", translation: "Oturum açıldı" }
+  - { text: "Last used", translation: "Son kullanım" }
+  - { text: "Device", translation: "Cihaz" }
+  - { text: "Address", translation: "Adres" }
+  - { text: "This device", translation: "Bu cihaz" }
+  - { text: "Disabled", translation: "Devre dışı" }
+  - { text: "Created", translation: "Oluşturuldu" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "Bu parola çok uzun. Daha kısa bir parola seçin." }
+  - { text: "This person no longer exists.", translation: "Bu kişi artık yok." }
+  - { text: "Somebody already signs in with this name or address.", translation: "Bu ad veya adresle zaten biri oturum açıyor." }
+  - { text: "This is not possible right now. Try again later.", translation: "Bu şu anda mümkün değil. Daha sonra yeniden deneyin." }
+  - { text: "Too many attempts. Try again later.", translation: "Çok fazla deneme. Daha sonra yeniden deneyin." }
+  - { text: "This account is disabled.", translation: "Bu hesap devre dışı." }
+  - { text: "The name or the password is not right.", translation: "Ad veya parola doğru değil." }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "Bu adı zaten biri kullanıyor. Başka bir ad seçin." }
+  - { text: "You cannot sign up here with this name or address.", translation: "Bu ad veya adresle burada kaydolamazsınız." }
+  - { text: "This link no longer works. Ask for a new one.", translation: "Bu bağlantı artık çalışmıyor. Yenisini isteyin." }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "Bu davet artık geçerli değil. Gönderen kişiden yenisini isteyin." }
+  - { text: "Somebody already signs in with this address.", translation: "Bu adresle zaten biri oturum açıyor." }
+  - { text: "The setup token is not right.", translation: "Kurulum belirteci doğru değil." }
+  - { text: "Setup is closed: this application has its administrator.", translation: "Kurulum kapalı: bu uygulamanın yöneticisi zaten var." }
+  - { text: "This name is already in use. Choose another one.", translation: "Bu ad zaten kullanılıyor. Başka bir ad seçin." }
+  - { text: "The current password is not right.", translation: "Mevcut parola doğru değil." }
+  - { text: "This person holds permissions you do not.", translation: "Bu kişinin sizde olmayan izinleri var." }
+  - { text: "You cannot disable or delete your own account.", translation: "Kendi hesabınızı devre dışı bırakamaz veya silemezsiniz." }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "Davet gönderilmemiş olabilir. Adresi kontrol edip yeniden davet edin." }
+  - { text: "Sign in", translation: "Oturum aç" }
+  - { text: "Sign up", translation: "Kaydol" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Bu adres kaydolabiliyorsa bir bağlantı yolda. Bir dakika sonra hâlâ yok mu? Yeniden isteyin." }
+  - { text: "Send the link", translation: "Bağlantıyı gönder" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Bu adrese ait bir hesap varsa bir bağlantı yolda. Bir dakika sonra hâlâ yok mu? Yeniden isteyin." }
+  - { text: "Create the administrator", translation: "Yöneticiyi oluştur" }
+  - { text: "The administrator is created.", translation: "Yönetici oluşturuldu." }
+  - { text: "Saved.", translation: "Kaydedildi." }
+  - { text: "Change address", translation: "Adresi değiştir" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "Adres boşsa bir bağlantı yolda. Bir dakika sonra hâlâ yok mu? Yeniden isteyin." }
+  - { text: "You sign in as {$identifier}.", translation: "{$identifier} olarak oturum açıyorsunuz." }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "Yeni adres, oturum açtığınız ad olarak {$identifier} yerine geçer." }
+  - { text: "Sign out", translation: "Oturumu kapat" }
+  - { text: "Change password", translation: "Parolayı değiştir" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "Parola değiştirildi. Diğer cihazlarınızdaki oturumlar kapatıldı." }
+  - { text: "This is the device you are using.", translation: "Bu, şu anda kullandığınız cihaz." }
+  - { text: "Sign out everywhere else", translation: "Diğer her yerde oturumu kapat" }
+  - { text: "Signed out everywhere else.", translation: "Diğer her yerde oturum kapatıldı." }
+  - { text: "Invite", translation: "Davet et" }
+  - { text: "Invitation sent.", translation: "Davet gönderildi." }
+  - { text: "Create user", translation: "Kullanıcı oluştur" }
+  - { text: "User created.", translation: "Kullanıcı oluşturuldu." }
+  - { text: "Set password", translation: "Parola belirle" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "Parola belirlendi. Kişinin her yerdeki oturumu kapatıldı." }
+  - { text: "Setting a password signs the person out everywhere.", translation: "Parola belirlemek kişinin her yerdeki oturumunu kapatır." }
+  - { text: "Sign out everywhere", translation: "Her yerde oturumu kapat" }
+  - { text: "Signed out everywhere.", translation: "Her yerde oturum kapatıldı." }
+  - { text: "Delete user", translation: "Kullanıcıyı sil" }
+  - { text: "Delete this user? This cannot be undone.", translation: "Bu kullanıcı silinsin mi? Bu işlem geri alınamaz." }
+  - { text: "User deleted.", translation: "Kullanıcı silindi." }
+  - { text: "Forgot your password?", translation: "Parolanızı mı unuttunuz?" }
+  - { text: "Create an account", translation: "Hesap oluştur" }
+  - { text: "Back to sign in", translation: "Oturum açmaya dön" }
+  - { text: "Finish signing up", translation: "Kaydı tamamla" }
+  - { text: "Create account", translation: "Hesabı oluştur" }
+  - { text: "Ask for a new link", translation: "Yeni bağlantı iste" }
+  - { text: "Set a new password", translation: "Yeni parola belirle" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "Parolanız değiştirildi. Yenisiyle oturum açın." }
+  - { text: "Accept your invitation", translation: "Davetinizi kabul edin" }
+  - { text: "Accept", translation: "Kabul et" }
+  - { text: "Confirm your address", translation: "Adresinizi onaylayın" }
+  - { text: "The address replaces the name you sign in with.", translation: "Bu adres, oturum açtığınız adın yerine geçer." }
+  - { text: "Confirm address", translation: "Adresi onayla" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "Adresiniz onaylandı. Bundan sonra onunla oturum açın." }
+  - { text: "First administrator", translation: "İlk yönetici" }
+  - { text: "Your account", translation: "Hesabınız" }
+  - { text: "Your devices", translation: "Cihazlarınız" }
+  - { text: "Users", translation: "Kullanıcılar" }
+  - { text: "Add user", translation: "Kullanıcı ekle" }
+  - { text: "Open the user", translation: "Kullanıcıyı aç" }
+  - { text: "User", translation: "Kullanıcı" }
+  - { text: "Invitations", translation: "Davetler" }
+  - { text: "Invite somebody", translation: "Birini davet et" }
+  - { text: "Sent", translation: "Gönderildi" }
+  - { text: "Expires", translation: "Sona erme" }
+  - { text: "Expired", translation: "Süresi doldu" }
+  - { text: "Send again", translation: "Yeniden gönder" }
+  - { text: "Revoke", translation: "İptal et" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "Bu davet iptal edilsin mi? Bağlantısı artık çalışmayacak." }
+  - { text: "Invitation revoked.", translation: "Davet iptal edildi." }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "Bu davet artık açık değil. Sayfayı yenileyin." }
+  - { text: "You do not have access to this.", translation: "Buna erişiminiz yok." }
+  - { text: "The password needs at least {$limit} characters.", translation: "Parola en az {$limit} karakter içermelidir." }
+  - { text: "The password needs a letter.", translation: "Parola bir harf içermelidir." }
+  - { text: "The password needs an uppercase letter.", translation: "Parola bir büyük harf içermelidir." }
+  - { text: "The password needs a lowercase letter.", translation: "Parola bir küçük harf içermelidir." }
+  - { text: "The password needs a digit.", translation: "Parola bir rakam içermelidir." }
+  - { text: "The password needs a symbol or a space.", translation: "Parola bir simge veya boşluk içermelidir." }
+  - { text: "{$name}", translation: "{$name}" }

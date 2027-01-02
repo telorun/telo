@@ -10,7 +10,7 @@
  * Browser-safe.
  */
 import { celUnknown, isCelUnknown, type CelUnknown } from "@telorun/cel";
-import type { InputRead } from "./decision-reads.js";
+import type { InputRead, ModuleRead } from "./decision-reads.js";
 
 /** An import's binding of one library input or need, as a diagnostic anchor:
  *  where its value is written, and the words a reason names both by. */
@@ -45,6 +45,20 @@ export interface OpenRead {
 export type ReadValue =
   | { readonly value: unknown; readonly open?: undefined; readonly absentNeed?: true; readonly partial?: true }
   | { readonly open: readonly OpenRead[]; readonly value?: undefined };
+
+/** What `read` finds in `inputs`, the scope a module instance's own inputs and
+ *  needs settled to; undefined where it holds none of what is read. */
+export function readSettled(inputs: Readonly<Record<string, unknown>>, read: ModuleRead): ReadValue | undefined {
+  const [root, ...rest] = (read.class === "input" ? read.read.chain : read.chain).split(".");
+  let held = inputs[root!] as any;
+  if (held === undefined) return undefined;
+  for (const key of rest) {
+    // A member of an absent input or need is absent with it.
+    if (held === null || held === undefined) return { value: undefined };
+    held = held[key];
+  }
+  return { value: held ?? null };
+}
 
 /** A read and what it found. */
 export interface InputFinding {

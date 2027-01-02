@@ -25,7 +25,9 @@
  * address whose `{name}` variables are whole path segments — after the
  * authority for an absolute URL. An expression at the template field is a whole
  * address read from data and never expanded, so every entry of the map is
- * unused. An omitted map binds nothing: it is read as empty, so every
+ * unused — but one a template body computes from its own `self` alone, which is
+ * text by the time the resource exists: it is read as that text where the
+ * analysis knows it, and judged by the run where it does not. An omitted map binds nothing: it is read as empty, so every
  * variable of a template is unbound. A value a kind types from elsewhere
  * (`x-telo-value-schema-from`) is read through the type it is held to.
  *
@@ -41,6 +43,7 @@ import { isCompiledValue, parseCanonicalTypeSchemaId, parseConcretePath } from "
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { enclosingKeys, placeAt, type ReadPlace, type ReadReporter } from "./read-place.js";
 import { resolveRefIn, type ExternalSchemaResolver } from "./schema-compat.js";
+import { computedValueOf, selfExpressionSource } from "./template-expression.js";
 import { pointerSegments, renderValuePath, type ValuePath } from "./text-slot.js";
 import { readPathTemplate } from "./path-template-reading.js";
 
@@ -226,7 +229,8 @@ function declaresPathParams(schema: Schema, external: ExternalSchemaResolver | u
 /** A value the annotation refuses, in the wording both halves share. */
 export interface PathParamsProblem {
   readonly code: "PATH_TEMPLATE_INVALID" | "PATH_PARAMETER_UNBOUND" | "PATH_PARAMETER_UNUSED";
-  /** Where it is reported: the template field, or the map's entry. */
+  /** Where it is reported: the template field — the object holding it, where a
+   *  template body computes it — or the map's entry. */
   readonly path: string;
   /** The object holding both, where the check is judged. */
   readonly judgedAt: string;
@@ -273,7 +277,14 @@ const quoted = (names: readonly string[]) => names.map((name) => `'${name}'`).jo
 
 /** What a template field's value is read as, at one site. */
 type TemplateSource =
-  | { readonly kind: "template"; readonly text: string; readonly described: string }
+  | {
+      readonly kind: "template";
+      readonly text: string;
+      readonly described: string;
+      /** The field holds the expression computing it, which its definition
+       *  judges: what is wrong with it is reported at the object holding both. */
+      readonly computed?: true;
+    }
   | { readonly kind: "expression" }
   | undefined;
 
@@ -282,6 +293,11 @@ function templateSource(site: PathParamsSite, resource: Record<string, any>, hos
   if (typeof site.template === "string") {
     return { kind: "template", text: site.template, described: `'${field}: ${site.template}'` };
   }
+  const computed = computedValueOf(site.template);
+  if (typeof computed?.value === "string") {
+    return { kind: "template", text: computed.value, described: `'${field}: ${computed.value}'`, computed: true };
+  }
+  if (selfExpressionSource(site.template) !== undefined) return undefined;
   if (isExpression(site.template)) return { kind: "expression" };
   if (!site.through || site.template === undefined || site.template === null) return undefined;
   const declaration = host.declarationOf(site.template, resource);
@@ -300,8 +316,10 @@ function templateSource(site: PathParamsSite, resource: Record<string, any>, hos
 /**
  * What is wrong with each annotated map `resource` holds: a template that is no
  * template, a variable no entry binds, an entry naming no variable — every
- * entry, when the template field holds an expression. An omitted map is empty;
- * a template field holding nothing decided is left alone.
+ * entry, when the template field holds an expression read as the resource runs.
+ * An omitted map is empty; a template field holding nothing decided, or what a
+ * template body computes from its `self` and the analysis does not know, is
+ * left alone.
  */
 export function pathParamsProblems(
   schema: Schema,
@@ -342,10 +360,11 @@ function problemsAt(sites: readonly PathParamsSite[], resource: Record<string, a
       continue;
     }
     const reading = readPathTemplate(source.text);
+    const at = source.computed ? judgedAt : field;
     if ("invalid" in reading) {
       out.push({
         code: "PATH_TEMPLATE_INVALID",
-        path: field,
+        path: at,
         judgedAt,
         message: `${source.described} is not a path template: ${reading.invalid}.`,
       });
@@ -355,7 +374,7 @@ function problemsAt(sites: readonly PathParamsSite[], resource: Record<string, a
       if (entries.includes(variable)) continue;
       out.push({
         code: "PATH_PARAMETER_UNBOUND",
-        path: field,
+        path: at,
         judgedAt,
         message: `${source.described} reads '{${variable}}', which '${map}' does not bind. Add '${variable}' to '${map}'.`,
       });

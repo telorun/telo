@@ -16,6 +16,7 @@ import {
   boundStoreName,
   describeOperation,
   refuseBeyondHeld,
+  refuseBeyondRole,
   resolvePolicy,
   type OperationResource,
 } from "./store-operation.js";
@@ -84,8 +85,11 @@ class Assign extends AssignmentOperation {
 }
 
 class Unassign extends AssignmentOperation {
-  async invoke(inputs: RowInputs, invokeCtx?: InvokeContext) {
-    const { describe, store } = this.bound;
+  async invoke(inputs: RowInputs & { by: Actor }, invokeCtx?: InvokeContext) {
+    const { describe, store, policy } = this.bound;
+    // A role no lookup holds grants nothing, so its leftover assignments can always go.
+    const granted = await policy!.grantsOf(inputs.role, invokeCtx);
+    if (granted !== null) await refuseBeyondRole(policy!, actorOf(inputs.by), inputs.role, granted, invokeCtx);
     const answer = await callStore(describe, () =>
       store.unassign({ issuer: inputs.issuer, subject: inputs.subject, role: inputs.role }, invokeCtx),
     );
@@ -151,7 +155,7 @@ export async function createAssign(resource: OperationResource, ctx: ResourceCon
   return new Assign(bind("Authz.Assign", resource, ctx, true));
 }
 export async function createUnassign(resource: OperationResource, ctx: ResourceContext) {
-  return new Unassign(bind("Authz.Unassign", resource, ctx, false));
+  return new Unassign(bind("Authz.Unassign", resource, ctx, true));
 }
 export async function createListAssignments(resource: OperationResource, ctx: ResourceContext) {
   return new ListAssignments(bind("Authz.ListAssignments", resource, ctx, false));

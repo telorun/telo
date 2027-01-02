@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: BorrowedStore, version: 1.0.0, description: Fixture realm keeping its links in whichever store the importer hands in. }
+imports: { Accounts: ../../../.., KvStore: ../../../../../kv-store, Parts: ../parts }
+resources: { store: { kind: KvStore.Store, description: Where the links are kept. } }
+exports: { resources: [realm] }
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://desk.example" }

@@ -1,0 +1,13 @@
+# Declares and exports a realm and an API over it.
+kind: Telo.Library
+metadata: { name: Owner, version: 1.0.0, description: Test fixture exporting a realm and an API. }
+imports: { Acme: ../acme }
+exports: { resources: [realm, api] }
+---
+kind: Acme.Realm
+metadata: { name: realm }
+email: { from: owner@acme.example }
+---
+kind: Acme.Api
+metadata: { name: api }
+realm: !ref realm

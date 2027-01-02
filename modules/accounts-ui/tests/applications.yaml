@@ -1,0 +1,80 @@
+kind: Telo.Application
+metadata:
+  name: AccountsUiApplications
+  version: 1.0.0
+  description: >-
+    An application with everything wired, one with usernames only and one laying the screens
+    out itself check clean, start and serve; a form the realm cannot answer is refused.
+imports: { App: ../../app, Assert: ../../assert, HttpClient: ../../http-client }
+targets: [!ref notesChecks, !ref workshopChecks, !ref deskChecks, !ref workshopRefused, !ref test]
+---
+kind: Assert.Manifest
+metadata: { name: notesChecks }
+source: ./__fixtures__/applications/notes
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: workshopChecks }
+source: ./__fixtures__/applications/workshop
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: deskChecks }
+source: ./__fixtures__/applications/desk
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: workshopRefused }
+source: ./__fixtures__/applications/workshop-refused.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "AccountsUi.ForgotPasswordForm needs `email` on the realm of its `api`, which has none." }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: notes }
+    source: ./__fixtures__/applications/notes
+    variables: { smtpHost: 127.0.0.1 }
+    secrets: { setupToken: setup-token-0123456789 }
+    needs: { site: { url: "http://localhost" } }
+    ports: { http: 0 }
+  - kind: App.Instance
+    metadata: { name: workshop }
+    source: ./__fixtures__/applications/workshop
+    secrets: { adminPassword: a long administrator password }
+    ports: { http: 0 }
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ./__fixtures__/applications/desk
+    variables: { firstAdministrator: ada@acme.example, smtpHost: 127.0.0.1 }
+    secrets: { adminPassword: a long administrator password }
+    needs: { site: { url: "http://localhost" } }
+    ports: { http: 0 }
+targets: [!ref notes, !ref workshop, !ref desk]
+steps:
+  - name: notesSetup
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.notes.status.ports.http }}/api/account/setup" }
+  - name: workshopSignIn
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      method: POST
+      url: !interpolate "http://127.0.0.1:${{ resources.workshop.status.ports.http }}/api/account/sign-in"
+      headers: { sec-fetch-site: same-origin }
+      body: { identifier: ada, password: a long administrator password }
+  - name: deskPages
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/app?lang=pl" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        setup: !cel "steps.notesSetup.result.body"
+        signIn: !cel "steps.workshopSignIn.result.status"
+        pages: !cel "steps.deskPages.result.body.pages.map(p, p.path).filter(p, p.startsWith('/welcome'))"
+      expected:
+        setup: { open: true }
+        signIn: 204
+        pages: [/welcome, "/welcome/forgot-password", "/welcome/reset-password/{token}", "/welcome/invitation/{token}", "/welcome/confirm-email/{token}"]

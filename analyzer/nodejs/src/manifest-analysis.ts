@@ -46,7 +46,7 @@ import { listResolution } from "./reference-resolution.js";
 import { resolveRefSentinels } from "./resolve-ref-sentinels.js";
 import { scopeFieldsOf } from "./scope-fields.js";
 import { findManifest } from "./find-manifest.js";
-import { DeclarationCrossing } from "./declaration-crossing.js";
+import { DeclarationCrossing, type InstanceInputsOf } from "./declaration-crossing.js";
 import {
   buildModuleGraph,
   type BuildModuleGraphOptions,
@@ -167,6 +167,8 @@ export class ManifestAnalysis {
     private readonly configurationView: (expanded: readonly ResourceManifest[]) => ConfigurationView,
     /** Each imported library instance's documents as a host runs them. */
     private readonly instances?: LibraryInstances,
+    /** What a host settled each module instance's inputs to. */
+    private readonly inputsOf?: InstanceInputsOf,
   ) {
     const rootModules = new Set<string>();
     for (const m of manifests) {
@@ -252,7 +254,7 @@ export class ManifestAnalysis {
   /** What a pointer into a declaration of record reaches across references,
    *  and where a declaration of record is judged. Built on first use. */
   get crossing(): DeclarationCrossing {
-    return (this.crossingMemo ??= new DeclarationCrossing(this.manifests, this.ctx, this.moduleDocuments, this.instances));
+    return (this.crossingMemo ??= new DeclarationCrossing(this.manifests, this.ctx, this.moduleDocuments, this.instances, this.inputsOf));
   }
 
   /** The set as the analysis reads it: inline declarations extracted and every

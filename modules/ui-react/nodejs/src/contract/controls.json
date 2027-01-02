@@ -37,8 +37,20 @@
     "TextInput": {
       "group": "entry",
       "description": "One line of text: a field's text, a filter typed into, a picker's search, the search over a date range's presets.",
-      "props": ["size", "id", "label", "describedBy", "invalid", "required", "disabled", "part", "name", "type", "value", "onChange", "onCommit"],
+      "props": ["size", "id", "label", "describedBy", "invalid", "required", "disabled", "part", "name", "type", "value", "onChange", "onCommit", "autocomplete"],
       "roots": ["input", "filter-input", "picker-search", "range-search"],
+      "rootProp": "part",
+      "subParts": [],
+      "intents": { "onChange": "value", "onCommit": null },
+      "states": [{ "attribute": "data-size", "values": ["xs", "sm", "md", "lg", "xl"], "on": ["$root"] }, { "attribute": "data-invalid", "values": ["true"], "on": ["$root"] }],
+      "semantics": true,
+      "portal": []
+    },
+    "PasswordInput": {
+      "group": "entry",
+      "description": "A password: masked unless revealed. The button showing it is the renderer's.",
+      "props": ["size", "id", "label", "describedBy", "invalid", "required", "disabled", "part", "name", "value", "onChange", "onCommit", "autocomplete", "revealed"],
+      "roots": ["input", "filter-input"],
       "rootProp": "part",
       "subParts": [],
       "intents": { "onChange": "value", "onCommit": null },
@@ -218,7 +230,7 @@
       "roots": ["options", "filter-options", "filters-presets"],
       "rootProp": "parts.root",
       "namedParts": { "option": ["option", "filter-option", "filters-preset"] },
-      "subParts": [],
+      "subParts": ["option-hint"],
       "intents": { "onChange": "value" },
       "states": [
         { "attribute": "data-size", "values": ["xs", "sm", "md", "lg", "xl"], "on": ["$root"] },
@@ -238,7 +250,7 @@
       ],
       "roots": ["select", "filter-select"],
       "rootProp": "part",
-      "subParts": ["select-content", "select-item", "icon"],
+      "subParts": ["select-content", "select-item", "icon", "option-hint"],
       "intents": { "onChange": "value", "onOpenChange": "open", "onEndReached": null },
       "states": [
         { "attribute": "data-size", "values": ["xs", "sm", "md", "lg", "xl"], "on": ["$root", "select-content"] },
@@ -254,14 +266,14 @@
     "MultiSelect": {
       "group": "choice",
       "layer": true,
-      "description": "Any number of choices from a list that stays open while they are made: a list field's select, a filter's select under `in`.",
+      "description": "Any number of choices from a list that stays open while they are made: a filter's select under `in`.",
       "props": [
         "size", "id", "label", "describedBy", "invalid", "required", "disabled", "part", "options", "value", "placeholder", "open", "loading",
         "hasMore", "onOpenChange", "onChange", "onEndReached"
       ],
       "roots": ["select", "filter-select"],
       "rootProp": "part",
-      "subParts": ["select-content", "select-item", "icon"],
+      "subParts": ["select-content", "select-item", "icon", "option-hint"],
       "intents": { "onChange": "value", "onOpenChange": "open", "onEndReached": null },
       "states": [
         { "attribute": "data-size", "values": ["xs", "sm", "md", "lg", "xl"], "on": ["$root", "select-content"] },
@@ -277,14 +289,14 @@
     "Combobox": {
       "group": "choice",
       "layer": true,
-      "description": "A text box that keeps the focus while a list of labelled sections opens under it, its highlighted entry announced by the box: a filter bar's search.",
+      "description": "A text box that keeps the focus while a list of labelled sections opens under it, its highlighted entry announced by the box: a filter bar's search, a form's box of chips.",
       "props": [
         "size", "id", "label", "describedBy", "invalid", "required", "disabled", "placeholder", "value", "open", "anchor", "groups", "highlighted",
         "onChange", "onOpenChange", "onHighlight", "onPick", "onBackspace"
       ],
       "roots": ["search-input"],
       "rootProp": null,
-      "subParts": ["combobox-content", "combobox-group", "combobox-item", "icon"],
+      "subParts": ["combobox-content", "combobox-group", "combobox-item", "icon", "option-hint"],
       "intents": { "onChange": "value", "onOpenChange": "open", "onHighlight": "highlighted", "onPick": null, "onBackspace": null },
       "states": [
         { "attribute": "data-size", "values": ["xs", "sm", "md", "lg", "xl"], "on": ["$root", "combobox-content"] },

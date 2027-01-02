@@ -1,0 +1,15 @@
+# Hands its API to a library's router, whose optional page the realm decides.
+kind: Telo.Application
+metadata: { name: Handed, version: 1.0.0 }
+imports:
+  Acme: ../acme
+  Screens: { source: ../screens, resources: { api: !ref api } }
+targets: [!ref Screens.pages]
+---
+kind: Acme.Realm
+metadata: { name: realm }
+email: { from: shop@acme.example }
+---
+kind: Acme.Api
+metadata: { name: api }
+realm: !ref realm

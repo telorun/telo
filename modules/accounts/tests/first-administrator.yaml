@@ -1,0 +1,535 @@
+kind: Telo.Application
+metadata:
+  name: AccountsFirstAdministratorTest
+  version: 1.0.0
+  description: |
+    The first administrator: made only while no store holds the setup role, behind the setup token
+    where the realm has one and refusing a token where it has none, by continuing with a user only
+    whose password is the one given, and again once nobody holds the role; calls at the same moment take turns, so one is made; and
+    whether it is still open is answered without the token.
+logging: { sinks: [!ref log] }
+imports:
+  Accounts: ../
+  Authz: ../../authz
+  AuthzSqlite: ../../authz-sqlite
+  CacheMemory: ../../cache-memory
+  Crypto: ../../crypto
+  Identity: ../../identity
+  KvStoreMemory: ../../kv-store-memory
+  RateLimit: ../../rate-limit
+  Session: ../../session
+  SQL: ../../sql
+  SQLite: ../../sqlite
+  CapturedLog: ./__fixtures__/captured-log
+  InterruptedStore: ./__fixtures__/interrupted-store
+  Assert: ../../assert
+targets: [!ref schema, !ref guarded, !ref held, !ref claims, !ref reopens, !ref races, !ref turns, !ref takesOver]
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: guardedFirstTable }
+table: guardedFirst
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: guardedSecondTable }
+table: guardedSecond
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: heldFirstTable }
+table: heldFirst
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: heldSecondTable }
+table: heldSecond
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: claimsFirstTable }
+table: claimsFirst
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: reopensFirstTable }
+table: reopensFirst
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: racesFirstTable }
+table: racesFirst
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: turnsFirstTable }
+table: turnsFirst
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: failsFirstTable }
+table: failsFirst
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref guardedFirstTable, !ref guardedSecondTable, !ref heldFirstTable, !ref heldSecondTable, !ref claimsFirstTable, !ref reopensFirstTable, !ref racesFirstTable, !ref turnsFirstTable, !ref failsFirstTable]
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: guardedFirst }
+connection: !ref db
+schema: !ref schema
+table: !ref guardedFirstTable
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: guardedSecond }
+connection: !ref db
+schema: !ref schema
+table: !ref guardedSecondTable
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: heldFirst }
+connection: !ref db
+schema: !ref schema
+table: !ref heldFirstTable
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: heldSecond }
+connection: !ref db
+schema: !ref schema
+table: !ref heldSecondTable
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: claimsFirst }
+connection: !ref db
+schema: !ref schema
+table: !ref claimsFirstTable
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: reopensFirst }
+connection: !ref db
+schema: !ref schema
+table: !ref reopensFirstTable
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: racesFirst }
+connection: !ref db
+schema: !ref schema
+table: !ref racesFirstTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: guardedPolicy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [users.manage] } } }]
+assignments: [!ref guardedFirst, !ref guardedSecond, { kind: Authz.DeclaredAssignments, subjects: { ada: [owner] } }]
+---
+kind: Authz.RbacPolicy
+metadata: { name: heldPolicy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [users.manage] } } }]
+assignments: [!ref heldFirst, !ref heldSecond, { kind: Authz.DeclaredAssignments, subjects: { root: [owner] } }]
+---
+kind: Authz.RbacPolicy
+metadata: { name: claimsPolicy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [users.manage] } } }]
+assignments: [!ref claimsFirst]
+---
+kind: Authz.RbacPolicy
+metadata: { name: reopensPolicy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [users.manage] } } }]
+assignments: [!ref reopensFirst]
+---
+kind: Authz.RbacPolicy
+metadata: { name: racesPolicy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [users.manage] } } }]
+assignments: [!ref racesFirst]
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: RateLimit.Budget
+metadata: { name: budget }
+store: { kind: CacheMemory.Store }
+limit: 3
+window: 15m
+---
+kind: Identity.MemoryUserStore
+metadata: { name: guardedUsers }
+---
+kind: Identity.MemoryUserStore
+metadata: { name: heldUsers }
+---
+kind: Identity.MemoryUserStore
+metadata: { name: claimsUsers }
+---
+kind: Identity.MemoryUserStore
+metadata: { name: reopensUsers }
+---
+kind: Identity.MemoryUserStore
+metadata: { name: racesUsers }
+---
+kind: Accounts.Realm
+metadata: { name: guardedRealm }
+name: guardedRealm
+users: !ref guardedUsers
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref budget, minLength: 12 }
+administration: { policy: !ref guardedPolicy, setup: { role: owner, firstRun: { token: a-setup-token-of-24-chars } } }
+---
+kind: Accounts.Realm
+metadata: { name: heldRealm }
+name: heldRealm
+users: !ref heldUsers
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref budget, minLength: 12 }
+administration: { policy: !ref heldPolicy, setup: { role: owner } }
+---
+kind: Accounts.Realm
+metadata: { name: claimsRealm }
+name: claimsRealm
+users: !ref claimsUsers
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref budget, minLength: 12 }
+administration: { policy: !ref claimsPolicy, setup: { role: owner } }
+---
+kind: Accounts.Realm
+metadata: { name: reopensRealm }
+name: reopensRealm
+users: !ref reopensUsers
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref budget, minLength: 12 }
+administration: { policy: !ref reopensPolicy, setup: { role: owner, firstRun: {} } }
+---
+kind: Accounts.Realm
+metadata: { name: rivalRealm }
+name: rivalRealm
+users: !ref racesUsers
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: !ref hasher, budget: !ref budget, minLength: 12 }
+administration: { policy: !ref racesPolicy, setup: { role: owner } }
+---
+kind: Accounts.Realm
+metadata: { name: racesRealm }
+name: racesRealm
+users: !ref racesUsers
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: { kind: InterruptedStore.Hasher, hasher: !ref hasher, password: a long password, interruption: !ref rival }, budget: !ref budget, minLength: 12 }
+administration: { policy: !ref racesPolicy, setup: { role: owner } }
+---
+kind: Accounts.CreateFirstAdministrator
+metadata: { name: setup }
+realm: !ref guardedRealm
+---
+kind: Accounts.GetSetupStatus
+metadata: { name: guardedStatus }
+realm: !ref guardedRealm
+---
+kind: Telo.Sequence
+metadata: { name: guarded }
+steps:
+  # Open although a declared assignment holds the role, and asked without the token.
+  - { name: before, invoke: !ref guardedStatus, inputs: {} }
+  - name: missing
+    try:
+      - { name: missingTry, invoke: !ref setup, inputs: { identifier: ada, password: a long password } }
+      - { name: missingRan, value: ran }
+    catch:
+      - { name: missingRefused, value: !cel "error.data.issues" }
+  - { name: wrong, invoke: !ref setup, inputs: { identifier: ada, password: a long password, token: a-setup-token-of-24-charz } }
+  - name: short
+    try:
+      - { name: shortTry, invoke: !ref setup, inputs: { identifier: ada, password: short, token: a-setup-token-of-24-chars } }
+      - { name: shortRan, value: ran }
+    catch:
+      - { name: shortRefused, value: !cel "error.data.issues" }
+  - { name: nobody, invoke: { kind: Identity.ListUsers, store: !ref guardedUsers }, inputs: {} }
+  # The declared assignment of the role neither closes setup nor is continued with.
+  - { name: made, invoke: !ref setup, inputs: { identifier: Ada, name: Ada, password: a long password, token: a-setup-token-of-24-chars } }
+  - { name: again, invoke: !ref setup, inputs: { identifier: bob, password: short, token: a-setup-token-of-24-chars } }
+  - { name: after, invoke: !ref guardedStatus, inputs: {} }
+  # The token is judged before the role, so a wrong one never tells that the role is held.
+  - { name: wrongWhenHeld, invoke: !ref setup, inputs: { identifier: bob, password: a long password, token: a-setup-token-of-24-charz } }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref guardedUsers }, inputs: {} }
+  - { name: first, invoke: { kind: Authz.ListAssignments, store: !ref guardedFirst }, inputs: {} }
+  - { name: second, invoke: { kind: Authz.ListAssignments, store: !ref guardedSecond }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: [!cel "steps.missingRefused.result", !cel "steps.wrong.result", !cel "steps.shortRefused.result", !cel "size(steps.nobody.result.users)"]
+        made: [!cel "steps.made.result", !cel "steps.again.result", !cel "steps.users.result.users.map(u, [u.identifier, u.name])"]
+        first: !cel "steps.first.result.assignments.map(a, [a.role, a.subject == steps.users.result.users[0].subject, a.createdBy.subject == a.subject])"
+        second: !cel "size(steps.second.result.assignments)"
+        status: [!cel "steps.before.result", !cel "steps.after.result"]
+        wrongWhenHeld: !cel "steps.wrongWhenHeld.result"
+      expected:
+        refused:
+          - [{ pointer: /token, keyword: required, params: { missingProperty: token } }]
+          - { created: false, reason: tokenMismatch }
+          - [{ pointer: /password, keyword: minLength, params: { limit: 12 } }]
+          - 0
+        made: [{ created: true }, { created: false, reason: roleHeld }, [[ada, Ada]]]
+        first: [[owner, true, true]]
+        second: 0
+        status: [{ open: true }, { open: false }]
+        wrongWhenHeld: { created: false, reason: tokenMismatch }
+---
+# Held by a caller another issuer signs in, in the second store.
+kind: Telo.Sequence
+metadata: { name: held }
+steps:
+  - { name: elsewhere, invoke: { kind: Authz.Assign, store: !ref heldSecond, policy: !ref heldPolicy }, inputs: { issuer: "https://idp.example", subject: zoe, role: owner, by: { issuer: null, subject: root } } }
+  - { name: closed, invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref heldRealm }, inputs: { identifier: ada, password: short } }
+  - { name: status, invoke: { kind: Accounts.GetSetupStatus, realm: !ref heldRealm }, inputs: {} }
+  # A store that can no longer be read.
+  - { name: drop, invoke: { kind: SQL.Command, connection: !ref db }, inputs: { sql: !sql "DROP TABLE heldFirst" } }
+  - name: unreadable
+    try:
+      - { name: unreadableTry, invoke: { kind: Accounts.GetSetupStatus, realm: !ref heldRealm }, inputs: {} }
+      - { name: unreadableRan, value: ran }
+    catch:
+      - { name: unreadableRefused, value: !cel "error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.closed.result", !cel "steps.status.result", !cel "steps.?unreadableRefused.result.orValue('ran')"]
+      expected: [{ created: false, reason: roleHeld }, { open: false }, ERR_AUTHZ_STORE_UNAVAILABLE]
+---
+kind: Accounts.CreateFirstAdministrator
+metadata: { name: claim }
+realm: !ref claimsRealm
+---
+kind: Identity.CreateUser
+metadata: { name: existing }
+store: !ref claimsUsers
+hasher: !ref hasher
+---
+kind: Telo.Sequence
+metadata: { name: claims }
+steps:
+  # Somebody else's name, and somebody disabled: nothing is granted.
+  - { name: eve, invoke: !ref existing, inputs: { identifier: admin, password: the strangers password } }
+  - { name: taken, invoke: !ref claim, inputs: { identifier: admin, password: the operators password } }
+  - { name: dan, invoke: !ref existing, inputs: { identifier: dan, password: the operators password } }
+  - { name: disable, invoke: { kind: Identity.UpdateUser, store: !ref claimsUsers }, inputs: { subject: !cel "steps.dan.result.subject", disabled: true } }
+  - { name: disabled, invoke: !ref claim, inputs: { identifier: dan, password: the operators password } }
+  - { name: nothing, invoke: { kind: Authz.ListAssignments, store: !ref claimsFirst }, inputs: {} }
+  # Wrong ones are counted as failed sign-ins are.
+  - { name: second, invoke: !ref claim, inputs: { identifier: admin, password: another guess at it } }
+  - { name: third, invoke: !ref claim, inputs: { identifier: admin, password: a third guess at it } }
+  - { name: spent, invoke: { kind: Accounts.SignIn, realm: !ref claimsRealm }, inputs: { identifier: admin, password: the strangers password } }
+  - { name: warned, invoke: { kind: CapturedLog.Read, sink: !ref log }, inputs: { eventName: accounts.setup.identifier_taken } }
+  # A user made by a call cut short before the assignment is continued with.
+  - { name: ada, invoke: !ref existing, inputs: { identifier: ada, password: the operators password } }
+  - { name: finished, invoke: !ref claim, inputs: { identifier: ADA, password: the operators password } }
+  - { name: granted, invoke: { kind: Authz.ListAssignments, store: !ref claimsFirst }, inputs: {} }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref claimsUsers }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: [!cel "steps.taken.result", !cel "steps.disabled.result", !cel "size(steps.nothing.result.assignments)"]
+        spent: !cel "steps.spent.result"
+        warned: !cel "steps.warned.result.records[0]"
+        finished: [!cel "steps.finished.result", !cel "steps.granted.result.assignments.map(a, a.subject == steps.ada.result.subject)", !cel "size(steps.users.result.users)"]
+      expected:
+        refused: [{ created: false, reason: identifierTaken }, { created: false, reason: identifierTaken }, 0]
+        spent: { signedIn: false, reason: throttled }
+        warned:
+          severity: WARN
+          message: "'owner' was granted to nobody: the identifier given to CreateFirstAdministrator already belongs to a user. Give another one."
+          attributes: { accounts.realm: claimsRealm }
+        finished: [{ created: true }, [true], 3]
+---
+kind: Accounts.CreateFirstAdministrator
+metadata: { name: reopen }
+realm: !ref reopensRealm
+---
+# Two administrators; one deletes the other and then gives the role away.
+kind: Telo.Sequence
+metadata: { name: reopens }
+steps:
+  # A realm asking for no token takes none, so nobody believes a guess was checked.
+  - name: unasked
+    try:
+      - { name: unaskedTry, invoke: !ref reopen, inputs: { identifier: eve, password: a long password, token: a-setup-token-of-24-chars } }
+      - { name: unaskedRan, value: ran }
+    catch:
+      - { name: unaskedRefused, value: !cel "error.data.issues" }
+  - { name: nobody, invoke: { kind: Identity.ListUsers, store: !ref reopensUsers }, inputs: {} }
+  - { name: made, invoke: !ref reopen, inputs: { identifier: ada, password: a long password } }
+  - { name: once, invoke: !ref reopen, inputs: { identifier: eve, password: a long password } }
+  - { name: closed, invoke: { kind: Accounts.GetSetupStatus, realm: !ref reopensRealm }, inputs: {} }
+  - { name: ada, invoke: { kind: Identity.ListUsers, store: !ref reopensUsers }, inputs: {} }
+  - { name: bob, invoke: { kind: Accounts.CreateUser, realm: !ref reopensRealm }, inputs: { identifier: bob, password: a long password, by: { issuer: null, subject: !cel "steps.ada.result.users[0].subject" } } }
+  - { name: second, invoke: { kind: Authz.Assign, store: !ref reopensFirst, policy: !ref reopensPolicy }, inputs: { issuer: null, subject: !cel "steps.bob.result.subject", role: owner, by: { issuer: null, subject: !cel "steps.ada.result.users[0].subject" } } }
+  - { name: deleted, invoke: { kind: Accounts.DeleteUser, realm: !ref reopensRealm }, inputs: { subject: !cel "steps.ada.result.users[0].subject", by: { issuer: null, subject: !cel "steps.bob.result.subject" } } }
+  - { name: away, invoke: { kind: Authz.Unassign, store: !ref reopensFirst, policy: !ref reopensPolicy }, inputs: { issuer: null, subject: !cel "steps.bob.result.subject", role: owner, by: { issuer: null, subject: !cel "steps.bob.result.subject" } } }
+  - { name: open, invoke: { kind: Accounts.GetSetupStatus, realm: !ref reopensRealm }, inputs: {} }
+  - { name: back, invoke: !ref reopen, inputs: { identifier: bob, password: a long password } }
+  - { name: held, invoke: { kind: Authz.ListAssignments, store: !ref reopensFirst }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        unasked: [!cel "steps.unaskedRefused.result", !cel "size(steps.nobody.result.users)"]
+        once: [!cel "steps.made.result", !cel "steps.once.result"]
+        reopened: [!cel "steps.closed.result", !cel "steps.open.result", !cel "steps.back.result", !cel "steps.held.result.assignments.map(a, a.subject == steps.bob.result.subject)"]
+      expected:
+        unasked: [[{ pointer: /token, keyword: invalid, params: {} }], 0]
+        once: [{ created: true }, { created: false, reason: roleHeld }]
+        reopened: [{ open: false }, { open: true }, { created: true }, [true]]
+---
+# Another replica makes the same administrator while this one is between the check and the write.
+kind: Telo.Sequence
+metadata: { name: rival }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: made, invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref rivalRealm }, inputs: { identifier: ada, password: a long password } }
+---
+kind: Telo.Sequence
+metadata: { name: races }
+steps:
+  - { name: loser, invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref racesRealm }, inputs: { identifier: ada, password: a long password } }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref racesUsers }, inputs: {} }
+  - { name: held, invoke: { kind: Authz.ListAssignments, store: !ref racesFirst }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.loser.result", !cel "size(steps.users.result.users)", !cel "size(steps.held.result.assignments)"]
+      expected: [{ created: false, reason: roleHeld }, 1, 1]
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: turnsFirst }
+connection: !ref db
+schema: !ref schema
+table: !ref turnsFirstTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: turnsPolicy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [users.manage] } } }]
+assignments: [!ref turnsFirst]
+---
+kind: Identity.MemoryUserStore
+metadata: { name: turnsUsers }
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: failsFirst }
+connection: !ref db
+schema: !ref schema
+table: !ref failsFirstTable
+---
+kind: Authz.RbacPolicy
+metadata: { name: failsPolicy }
+permissions: { kind: Authz.Permissions, permissions: { users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { owner: { permissions: [users.manage] } } }]
+assignments: [!ref failsFirst]
+---
+kind: Identity.MemoryUserStore
+metadata: { name: failsUsers }
+---
+# A second caller, with another identifier, while the first is making its own.
+kind: Telo.Sequence
+metadata: { name: secondOfTurns }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: made, invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref turnsRealm }, inputs: { identifier: bob, password: another long password } }
+outputs: !cel "steps.made.result"
+---
+kind: InterruptedStore.Detached
+metadata: { name: secondCaller }
+operation: !ref secondOfTurns
+---
+kind: Telo.Sequence
+metadata: { name: startSecond }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: started, invoke: !ref secondCaller, inputs: { op: start } }
+---
+kind: Accounts.Realm
+metadata: { name: turnsRealm }
+name: turnsRealm
+users: !ref turnsUsers
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: { kind: InterruptedStore.Hasher, hasher: !ref hasher, password: a long password, interruption: !ref startSecond }, budget: !ref budget, minLength: 12 }
+administration: { policy: !ref turnsPolicy, setup: { role: owner } }
+---
+kind: Telo.Sequence
+metadata: { name: turns }
+steps:
+  - { name: first, invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref turnsRealm }, inputs: { identifier: ada, password: a long password } }
+  - { name: second, invoke: !ref secondCaller, inputs: { op: join } }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref turnsUsers }, inputs: {} }
+  - { name: held, invoke: { kind: Authz.ListAssignments, store: !ref turnsFirst }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.first.result", !cel "steps.second.result.result", !cel "steps.users.result.users.map(u, u.identifier)", !cel "size(steps.held.result.assignments)"]
+      expected: [{ created: true }, { created: false, reason: roleHeld }, [ada], 1]
+---
+# The same, where the first call fails: the second one makes the administrator.
+kind: Telo.Sequence
+metadata: { name: secondOfTakeover }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: made, invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref failsRealm }, inputs: { identifier: bob, password: another long password } }
+outputs: !cel "steps.made.result"
+---
+kind: InterruptedStore.Detached
+metadata: { name: nextCaller }
+operation: !ref secondOfTakeover
+---
+kind: Telo.Sequence
+metadata: { name: startNextAndFail }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+steps:
+  - { name: started, invoke: !ref nextCaller, inputs: { op: start } }
+  - { name: failed, throw: { code: TEST_FAILED, message: the first call fails while hashing } }
+---
+kind: Accounts.Realm
+metadata: { name: failsRealm }
+name: failsRealm
+users: !ref failsUsers
+sessions: !ref sessions
+store: !ref records
+passwords: { hasher: { kind: InterruptedStore.Hasher, hasher: !ref hasher, password: a long password, interruption: !ref startNextAndFail }, budget: !ref budget, minLength: 12 }
+administration: { policy: !ref failsPolicy, setup: { role: owner } }
+---
+kind: Telo.Sequence
+metadata: { name: takesOver }
+steps:
+  - name: first
+    try:
+      - { name: firstTry, invoke: { kind: Accounts.CreateFirstAdministrator, realm: !ref failsRealm }, inputs: { identifier: ada, password: a long password } }
+      - { name: firstRan, value: ran }
+    catch:
+      - { name: firstFailed, value: failed }
+  - { name: second, invoke: !ref nextCaller, inputs: { op: join } }
+  - { name: users, invoke: { kind: Identity.ListUsers, store: !ref failsUsers }, inputs: {} }
+  - { name: held, invoke: { kind: Authz.ListAssignments, store: !ref failsFirst }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.?firstFailed.result.orValue('ran')", !cel "steps.second.result.result", !cel "steps.users.result.users.map(u, u.identifier)", !cel "size(steps.held.result.assignments)"]
+      expected: [failed, { created: true }, [bob], 1]

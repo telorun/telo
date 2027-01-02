@@ -1,0 +1,32 @@
+# authz-ui's texts in Polish.
+kind: Telo.TextTranslations
+metadata: { name: polishTranslations }
+lang: pl
+texts:
+  - { text: "Name", translation: "Nazwa" }
+  - { text: "Description", translation: "Opis" }
+  - { text: "Permissions", translation: "Uprawnienia" }
+  - { text: "Editable", translation: "Edytowalna" }
+  - { text: "Issuer", translation: "Wystawca" }
+  - { text: "Person", translation: "Osoba" }
+  - { text: "Role", translation: "Rola" }
+  - { text: "Roles", translation: "Role" }
+  - { text: "New role", translation: "Nowa rola" }
+  - { text: "Open the role", translation: "Otwórz rolę" }
+  - { text: "Add role", translation: "Dodaj rolę" }
+  - { text: "Remove", translation: "Usuń" }
+  - { text: "Delete role", translation: "Usuń rolę" }
+  - { text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", translation: "Rola to nazwany zestaw uprawnień. Otwórz ją, aby zobaczyć, na co pozwala. Ról nieedytowalnych nie można zmieniać, bo ustala je aplikacja." }
+  - { text: "Role {$role}", translation: "Rola {$role}" }
+  - { text: "Role created.", translation: "Utworzono rolę." }
+  - { text: "Role saved.", translation: "Zapisano rolę." }
+  - { text: "Role deleted.", translation: "Usunięto rolę." }
+  - { text: "No roles yet.", translation: "Nie ma jeszcze ról." }
+  - { text: "Delete this role? Everyone holding it loses what it allows.", translation: "Usunąć tę rolę? Każdy, kto ją ma, straci to, na co pozwala." }
+  - { text: "The application fixes this role. It cannot be changed here.", translation: "Tę rolę ustala aplikacja. Nie można jej tu zmienić." }
+  - { text: "This is not possible right now. Try again later.", translation: "Teraz nie można tego zrobić. Spróbuj ponownie później." }
+  - { text: "This role no longer exists.", translation: "Ta rola już nie istnieje." }
+  - { text: "This change grants or takes away permissions you do not hold.", translation: "Ta zmiana nadaje lub odbiera uprawnienia, których sam nie masz." }
+  - { text: "A role with this name already exists.", translation: "Rola o tej nazwie już istnieje." }
+  - { text: "A permission chosen here no longer exists. Reload the page and try again.", translation: "Wybrane tu uprawnienie już nie istnieje. Odśwież stronę i spróbuj ponownie." }
+  - { text: "You do not have access to this.", translation: "Nie masz do tego dostępu." }

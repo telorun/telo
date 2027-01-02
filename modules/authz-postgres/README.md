@@ -4,7 +4,7 @@ Keep roles and role assignments in PostgreSQL tables beside the application's ow
 
 ## Why use this
 
-- **One import to configure it** — the eight operations (`CreateRole`, `GetRole`, `ListRoles`, `UpdateRole`, `DeleteRole`, `Assign`, `Unassign`, `ListAssignments`), `Permissions` and `RbacPolicy` are written under this module's alias. Import `authz` itself only for `DeclaredRoles`, `DeclaredAssignments`, `CelPolicy`, `Authorize` and `GetEffectivePermissions`.
+- **One import to configure it** — the eight operations (`CreateRole`, `GetRole`, `ListRoles`, `UpdateRole`, `DeleteRole`, `Assign`, `Unassign`, `ListAssignments`), `Permissions` and `RbacPolicy` are written under this module's alias. Import `authz` itself only for `DeclaredRoles`, `DeclaredAssignments`, `CelPolicy`, `Authorize`, `GetEffectivePermissions` and `ListAssignableRoles`.
 - **Within what the administrator holds** — a role or a grant beyond the caller's own permissions is refused, and a mistyped permission fails before anything is written.
 - **A change holds everywhere at once** — nothing is cached, and a write is one statement.
 - **Declared storage** — the tables are resources you declare and list in the `PostgreSQL.Schema`, which creates and migrates them. The module issues no DDL.

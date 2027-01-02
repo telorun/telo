@@ -1,0 +1,4 @@
+units:
+  modules/http-server: Fixed
+body: A path parameter longer than 100 characters now matches its route instead of being
+  answered 404.

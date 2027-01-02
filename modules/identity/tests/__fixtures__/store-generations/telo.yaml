@@ -1,0 +1,44 @@
+kind: Telo.Library
+metadata:
+  name: AcmeUsers
+  version: 1.0.0
+  description: >-
+    Test fixture: user and invitation stores of another publisher, answering no contract generation or a later one.
+imports: { Identity: ../../.. }
+exports: { kinds: [Unversioned, Next, UnversionedInvitations, NextInvitations, InvitationReader] }
+---
+kind: Telo.Definition
+metadata: { name: Unversioned }
+extends: Identity.UserStore
+controllers: [pkg:telo/local/js?path=./foreign-store.mjs#Unversioned]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Next }
+extends: Identity.UserStore
+controllers: [pkg:telo/local/js?path=./foreign-store.mjs#Next]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: UnversionedInvitations }
+extends: Identity.InvitationStore
+controllers: [pkg:telo/local/js?path=./foreign-store.mjs#UnversionedInvitations]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: NextInvitations }
+extends: Identity.InvitationStore
+controllers: [pkg:telo/local/js?path=./foreign-store.mjs#NextInvitations]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: InvitationReader }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./foreign-store.mjs#InvitationReader]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Identity.InvitationStore, use: dependency } } }
+inputType: { kind: Telo.JsonSchema, schema: { type: object } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }

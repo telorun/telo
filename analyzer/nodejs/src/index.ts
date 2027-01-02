@@ -824,7 +824,7 @@ export {
   type ConsumerLift,
   type Location as ExpansionLocation,
 } from "./template-consumer-expansion.js";
-export { readDecisionExpression, type DecisionExpression, type DecisionRead } from "./decision-reads.js";
+export { readDecisionExpression, readsOnlyInputs, type DecisionExpression, type DecisionRead } from "./decision-reads.js";
 export { choiceScopeOf, type ChoiceScope } from "./choice-scope.js";
 export {
   ABSENT,
@@ -1794,7 +1794,8 @@ export type { RootsInScope } from "./context-undeclared-roots.js";
 export { ManifestAnalysis } from "./manifest-analysis.js";
 export type { ManifestRef } from "./manifest-analysis.js";
 export { DeclarationCrossing } from "./declaration-crossing.js";
-export type { CrossingAnswer, CrossingScope, Placement } from "./declaration-crossing.js";
+export { readSettled } from "./open-reads.js";
+export type { CrossingAnswer, CrossingScope, Placement, InstanceInputsOf } from "./declaration-crossing.js";
 // What a module does, read from its manifest — `ManifestAnalysis.outline`.
 export { OUTLINE_VERSION } from "./outline.js";
 // A value as written, as the module graph's `match` and the outline carry it.

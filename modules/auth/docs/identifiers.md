@@ -1,6 +1,6 @@
 # User identifiers
 
-A user identifier is the text a person types to say who they are (a user name, an email address). Every consumer of `Auth.PasswordVerifier` holds identifiers to **one normal form**, so spellings that differ only in letter case, width or composition are one identifier.
+A user identifier is the text a person types to say who they are (a user name, an email address). Every consumer of `Auth.PasswordVerifier` holds identifiers to **one normal form**: lower-cased, with differences of width and composition removed.
 
 ## The normal form
 
@@ -20,6 +20,10 @@ import { normalizeIdentifier } from "@telorun/auth";
 ```
 
 Both answer the same on every row of one conformance file, `tests/__fixtures__/identifier-rows.json`, and both are checked for idempotence there.
+
+## Lower-casing, not case folding
+
+The form lower-cases; it does not fold case. `ß` and `ss`, the Greek `ς` and `σ`, and the dotless `ı` and `i` stay different characters, so `straße@acme.example` and `strasse@acme.example` are **different identifiers on purpose**: they can be different addresses, and one fold for both could send a reset link to somebody else. Two spellings that read the same in capital letters are therefore not always one identifier.
 
 ## Identifiers equal under it are one identifier
 

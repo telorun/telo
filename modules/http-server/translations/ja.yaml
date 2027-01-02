@@ -1,0 +1,12 @@
+# http-server's refusal texts in Japanese.
+kind: Telo.TextTranslations
+metadata: { name: japaneseTranslations }
+lang: ja
+texts:
+  - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "リクエスト本文が、このサーバーが受け付ける {$maxBodyBytes} バイトを超えています。" }
+  - { text: "This server does not serve the host {$host}.", translation: "このサーバーはホスト {$host} を処理しません。" }
+  - { text: "Authentication is required to access this resource.", translation: "このリソースにアクセスするには認証が必要です。" }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "サインインの試行が多すぎます。{$retryAfter} 秒後にもう一度お試しください。" }
+  - { text: "You are not allowed to perform this action.", translation: "この操作を行う権限がありません。" }
+  - { text: "This request came from another site and was refused.", translation: "このリクエストは別のサイトから送信されたため、拒否されました。" }
+  - { text: "The access check could not be completed. Try again later.", translation: "アクセス確認を完了できませんでした。しばらくしてからもう一度お試しください。" }

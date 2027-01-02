@@ -1,0 +1,32 @@
+# authz-ui's texts in Dutch.
+kind: Telo.TextTranslations
+metadata: { name: dutchTranslations }
+lang: nl
+texts:
+  - { text: "Name", translation: "Naam" }
+  - { text: "Description", translation: "Beschrijving" }
+  - { text: "Permissions", translation: "Machtigingen" }
+  - { text: "Editable", translation: "Bewerkbaar" }
+  - { text: "Issuer", translation: "Uitgever" }
+  - { text: "Person", translation: "Persoon" }
+  - { text: "Role", translation: "Rol" }
+  - { text: "Roles", translation: "Rollen" }
+  - { text: "New role", translation: "Nieuwe rol" }
+  - { text: "Open the role", translation: "Rol openen" }
+  - { text: "Add role", translation: "Rol toevoegen" }
+  - { text: "Remove", translation: "Verwijderen" }
+  - { text: "Delete role", translation: "Rol wissen" }
+  - { text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", translation: "Een rol is een benoemde verzameling machtigingen. Open er een om te zien wat die toestaat. Niet-bewerkbare rollen liggen vast in de applicatie." }
+  - { text: "Role {$role}", translation: "Rol {$role}" }
+  - { text: "Role created.", translation: "Rol aangemaakt." }
+  - { text: "Role saved.", translation: "Rol opgeslagen." }
+  - { text: "Role deleted.", translation: "Rol gewist." }
+  - { text: "No roles yet.", translation: "Nog geen rollen." }
+  - { text: "Delete this role? Everyone holding it loses what it allows.", translation: "Deze rol wissen? Iedereen die haar heeft, verliest wat zij toestaat." }
+  - { text: "The application fixes this role. It cannot be changed here.", translation: "Deze rol ligt vast in de applicatie. Hier kan ze niet worden gewijzigd." }
+  - { text: "This is not possible right now. Try again later.", translation: "Dit kan nu niet. Probeer het later opnieuw." }
+  - { text: "This role no longer exists.", translation: "Deze rol bestaat niet meer." }
+  - { text: "This change grants or takes away permissions you do not hold.", translation: "Deze wijziging geeft of ontneemt machtigingen die je zelf niet hebt." }
+  - { text: "A role with this name already exists.", translation: "Er bestaat al een rol met deze naam." }
+  - { text: "A permission chosen here no longer exists. Reload the page and try again.", translation: "Een hier gekozen machtiging bestaat niet meer. Laad de pagina opnieuw en probeer het nog eens." }
+  - { text: "You do not have access to this.", translation: "Je hebt hier geen toegang toe." }

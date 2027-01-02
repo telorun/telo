@@ -5,6 +5,8 @@ import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
 import { useStep } from "./control-size.js";
 import { useControls } from "./effective-controls.js";
+import { PasswordEntry } from "./password-entry.js";
+import { isPassword } from "./password-values.js";
 import { usePresentChoices, useRecordChoices, type FacetScope, type FilterChoices } from "./filter-choices.js";
 import type { FilterField } from "./filter-state.js";
 import { ErrorNode } from "./nodes.js";
@@ -234,6 +236,7 @@ function Typed({ field, id, name, values, onChange, onCommit }: FilterControlPro
     const DateInput = control("DateInput");
     return <DateInput {...entry} lang={lang} />;
   }
+  if (!many && isPassword(field.schema)) return <PasswordEntry {...entry} />;
   const TextInput = control("TextInput");
   return <TextInput {...entry} type="text" />;
 }

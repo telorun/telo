@@ -1,0 +1,177 @@
+kind: Telo.Application
+metadata:
+  name: AccountsLosingAccessTest
+  version: 1.0.0
+  description: |
+    Losing access is immediate: a sign-in racing a disable or a changed password ends the session
+    it started, and a password change whose sessions could not be ended is finished by repeating
+    the same call.
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  InterruptedStore: ./__fixtures__/interrupted-store
+  FailingStore: ../../idempotency/tests/__fixtures__/failing-store
+  Identity: ../../identity
+  KvStoreMemory: ../../kv-store-memory
+  Session: ../../session
+  Assert: ../../assert
+targets: [!ref races, !ref resetFinished, !ref changeFinished]
+---
+# What happens while the first session of the race is being written: the person is disabled, or their password reset.
+kind: Telo.Sequence
+metadata: { name: disableTara }
+steps:
+  - { name: found, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: tara } }
+  - name: disable
+    invoke: { kind: Identity.UpdateUser, store: !ref Wired.users }
+    inputs: { subject: !cel "steps.found.result.users[0].subject", disabled: true }
+---
+kind: Telo.Sequence
+metadata: { name: resetUma }
+steps:
+  - { name: found, invoke: { kind: Identity.ListUsers, store: !ref Wired.users }, inputs: { search: uma } }
+  - name: set
+    invoke: { kind: Identity.SetPassword, store: !ref Wired.users, hasher: !ref Wired.hasher }
+    inputs: { subject: !cel "steps.found.result.users[0].subject", password: the new password }
+---
+kind: Session.Sessions
+metadata: { name: disabledMeanwhile }
+name: disabled
+store: { kind: InterruptedStore.Store, store: { kind: KvStoreMemory.Store }, interruption: !ref disableTara }
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Session.Sessions
+metadata: { name: resetMeanwhile }
+name: reset
+store: { kind: InterruptedStore.Store, store: { kind: KvStoreMemory.Store }, interruption: !ref resetUma }
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Accounts.Realm
+metadata: { name: disabling }
+name: disabling
+users: !ref Wired.users
+sessions: !ref disabledMeanwhile
+store: !ref Wired.records
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+---
+kind: Accounts.Realm
+metadata: { name: resetting }
+name: resetting
+users: !ref Wired.users
+sessions: !ref resetMeanwhile
+store: !ref Wired.records
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+---
+kind: Telo.Sequence
+metadata: { name: races }
+steps:
+  - { name: tara, invoke: !ref Wired.seed, inputs: { identifier: tara, password: a long password } }
+  - { name: uma, invoke: !ref Wired.seed, inputs: { identifier: uma, password: a long password } }
+  - { name: disabled, invoke: { kind: Accounts.SignIn, realm: !ref disabling }, inputs: { identifier: tara, password: a long password } }
+  - { name: reset, invoke: { kind: Accounts.SignIn, realm: !ref resetting }, inputs: { identifier: uma, password: a long password } }
+  - { name: taraLeft, invoke: { kind: Session.List, sessions: !ref disabledMeanwhile }, inputs: { subject: !cel "steps.tara.result.subject" } }
+  - { name: umaLeft, invoke: { kind: Session.List, sessions: !ref resetMeanwhile }, inputs: { subject: !cel "steps.uma.result.subject" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { disabled: !cel "steps.disabled.result", reset: !cel "steps.reset.result", left: [!cel "size(steps.taraLeft.result.sessions)", !cel "size(steps.umaLeft.result.sessions)"] }
+      expected: { disabled: { signedIn: false, reason: disabled }, reset: { signedIn: false, reason: invalidCredentials }, left: [0, 0] }
+---
+# The first session of a person is a new record; ending the only one removes it, which these stores refuse once.
+kind: Session.Sessions
+metadata: { name: unreachableForReset }
+name: reset
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Session.Sessions
+metadata: { name: unreachableForChange }
+name: change
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Accounts.Realm
+metadata: { name: halfReset }
+name: half-reset
+users: !ref Wired.users
+sessions: !ref unreachableForReset
+store: !ref Wired.records
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email: { transport: !ref Wired.mailbox, linkBaseUrl: "https://desk.example" }
+---
+kind: Accounts.Realm
+metadata: { name: halfChange }
+name: half-change
+users: !ref Wired.users
+sessions: !ref unreachableForChange
+store: !ref Wired.records
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+---
+kind: Accounts.ResetPassword
+metadata: { name: resetPassword }
+realm: !ref halfReset
+---
+kind: Telo.Sequence
+metadata: { name: resetFinished }
+steps:
+  - { name: vera, invoke: !ref Wired.seed, inputs: { identifier: vera@acme.example, password: a long password } }
+  - { name: signIn, invoke: { kind: Accounts.SignIn, realm: !ref halfReset }, inputs: { identifier: vera@acme.example, password: a long password } }
+  - { name: request, invoke: { kind: Accounts.RequestPasswordReset, realm: !ref halfReset }, inputs: { email: vera@acme.example } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: vera@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - name: first
+    try:
+      - { name: firstTry, invoke: !ref resetPassword, inputs: { token: !cel "steps.mail.result.token", password: the new password } }
+      - { name: firstFinished, throw: { code: TEST_FAILED, message: the sessions could be ended } }
+    catch:
+      - { name: firstFailure, value: !cel "error.code" }
+  - { name: between, invoke: { kind: Session.List, sessions: !ref unreachableForReset }, inputs: { subject: !cel "steps.vera.result.subject" } }
+  - { name: repeated, invoke: !ref resetPassword, inputs: { token: !cel "steps.mail.result.token", password: the new password } }
+  - { name: after, invoke: { kind: Session.List, sessions: !ref unreachableForReset }, inputs: { subject: !cel "steps.vera.result.subject" } }
+  - { name: oncemore, invoke: !ref resetPassword, inputs: { token: !cel "steps.mail.result.token", password: the new password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        first: !cel "steps.firstFailure.result"
+        sessions: [!cel "size(steps.between.result.sessions)", !cel "size(steps.after.result.sessions)"]
+        repeated: !cel "steps.repeated.result"
+        oncemore: !cel "steps.oncemore.result"
+      expected: { first: ERR_SESSION_STORE_UNAVAILABLE, sessions: [1, 0], repeated: { reset: true }, oncemore: { reset: false, reason: linkInvalid } }
+---
+kind: Accounts.ChangePassword
+metadata: { name: changePassword }
+realm: !ref halfChange
+---
+kind: Telo.Sequence
+metadata: { name: changeFinished }
+steps:
+  - { name: wim, invoke: !ref Wired.seed, inputs: { identifier: wim, password: a long password } }
+  - { name: signIn, invoke: { kind: Accounts.SignIn, realm: !ref halfChange }, inputs: { identifier: wim, password: a long password } }
+  - name: first
+    try:
+      - name: firstTry
+        invoke: !ref changePassword
+        inputs: { subject: !cel "steps.wim.result.subject", sessionId: null, currentPassword: a long password, newPassword: a much longer password }
+      - { name: firstFinished, throw: { code: TEST_FAILED, message: the sessions could be ended } }
+    catch:
+      - { name: firstFailure, value: !cel "error.code" }
+  - name: guessed
+    invoke: !ref changePassword
+    inputs: { subject: !cel "steps.wim.result.subject", sessionId: null, currentPassword: a long password, newPassword: some other long password }
+  - name: repeated
+    invoke: !ref changePassword
+    inputs: { subject: !cel "steps.wim.result.subject", sessionId: null, currentPassword: a long password, newPassword: a much longer password }
+  - { name: after, invoke: { kind: Session.List, sessions: !ref unreachableForChange }, inputs: { subject: !cel "steps.wim.result.subject" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        first: !cel "steps.firstFailure.result"
+        guessed: !cel "steps.guessed.result"
+        repeated: !cel "steps.repeated.result"
+        sessions: !cel "size(steps.after.result.sessions)"
+      expected: { first: ERR_SESSION_STORE_UNAVAILABLE, guessed: { changed: false, reason: mismatch }, repeated: { changed: true }, sessions: 0 }

@@ -1,0 +1,28 @@
+# Thirty-one days after it expired: the invitation is gone, though nobody revoked it.
+kind: Telo.Application
+metadata: { name: InvitationGone, version: 1.0.0 }
+variables:
+  file: { env: INVITATIONS_FILE, type: string, x-telo-type: { name: Telo.HostPath, entry: file } }
+imports:
+  Accounts: ../../..
+  Kept: { source: ./kept, variables: { file: !cel "variables.file" }, resources: { users: !ref Wired.users, mailbox: !ref Wired.mailbox } }
+  Wired: ../accounts
+  Sql: ../../../../sql
+  Assert: ../../../../assert
+targets: [!ref Kept.schema, !ref goes]
+---
+kind: Telo.Sequence
+metadata: { name: goes }
+steps:
+  - { name: carried, invoke: { kind: Sql.Query, connection: !ref Kept.db }, inputs: { sql: !sql "SELECT invitation FROM mailed WHERE email = 'old@acme.example'" } }
+  - { name: pending, invoke: { kind: Accounts.ListInvitations, realm: !ref Kept.realm }, inputs: {} }
+  - name: revoked
+    try:
+      - { name: revoke, invoke: { kind: Accounts.RevokeInvitation, realm: !ref Kept.realm }, inputs: { id: !cel "steps.carried.result.rows[0].invitation", by: { issuer: null, subject: ada } } }
+    catch:
+      - { name: refused, value: !cel "error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.pending.result.total", !cel "steps.?refused.result.orValue('revoked')"]
+      expected: [0, ERR_ACCOUNTS_INVITATION_NOT_FOUND]

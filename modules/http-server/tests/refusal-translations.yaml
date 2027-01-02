@@ -1,0 +1,82 @@
+kind: Telo.Application
+metadata:
+  name: RefusalTranslationsTest
+  version: 1.0.0
+  description: >-
+    A shipped catalog puts each of the server's seven refusal texts in the
+    request's language.
+include: [./__fixtures__/authentication/keys.yaml]
+imports:
+  App: ../../app
+  HttpClient: ../../http-client
+  Assert: ../../assert
+  Jose: ../../jose
+targets: [!ref test]
+---
+kind: Jose.Sign
+metadata: { name: issue }
+keys: !ref issuerKeys
+type: at+jwt
+issuer: https://login.test
+audience: desk
+---
+kind: HttpClient.Request
+metadata: { name: call }
+throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: server }
+    source: ./__fixtures__/refusal-translations/server.yaml
+    ports: { http: 0 }
+    needs: { site: { url: http://site.localhost } }
+targets:
+  - !ref server
+steps:
+  - name: token
+    invoke: !ref issue
+    inputs: { subject: ada }
+  - name: tooLarge
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/limited/in", method: POST, headers: { accept-language: pl, content-type: text/plain }, body: well over eight bytes }
+  - name: unknownHost
+    invoke: !ref call
+    inputs: { url: !interpolate "http://other.localhost:${{ resources.server.status.ports.http }}/open/ping", headers: { accept-language: pl } }
+  - name: unauthenticated
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/signed/ping", headers: { accept-language: pl } }
+  - name: guess
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/throttled/ping", headers: { accept-language: pl, authorization: Bearer wrong } }
+  - name: throttled
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/throttled/ping", headers: { accept-language: pl, authorization: Bearer wrong } }
+  - name: forbidden
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/forbidden/ping", headers: { accept-language: pl, authorization: !interpolate "Bearer ${{ steps.token.result.token }}" } }
+  - name: crossOrigin
+    invoke: !ref call
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/cookie/ping"
+      method: POST
+      headers: { accept-language: pl, cookie: !interpolate "session=${{ steps.token.result.token }}", origin: https://evil.test, sec-fetch-site: cross-site }
+  - name: unavailable
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/down/ping", headers: { accept-language: pl, authorization: !interpolate "Bearer ${{ steps.token.result.token }}" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        [steps.tooLarge.result, steps.unknownHost.result, steps.unauthenticated.result, steps.throttled.result,
+         steps.forbidden.result, steps.crossOrigin.result, steps.unavailable.result]
+          .map(r, [r.body.code, replace(r.body.detail, string(r.body.?data.retryAfter.orValue(0)) + ' s', 'N s')])
+      expected:
+        - [ERR_REQUEST_BODY_TOO_LARGE, "Treść żądania jest większa niż 8 bajtów akceptowanych przez ten serwer."]
+        - [ERR_HOST_NOT_SERVED, Ten serwer nie obsługuje hosta other.localhost.]
+        - [ERR_HTTP_UNAUTHENTICATED, Dostęp do tego zasobu wymaga uwierzytelnienia.]
+        - [ERR_HTTP_AUTHENTICATION_THROTTLED, Zbyt wiele prób logowania. Spróbuj ponownie za N s.]
+        - [ERR_HTTP_FORBIDDEN, Nie masz uprawnień do wykonania tej akcji.]
+        - [ERR_HTTP_CROSS_ORIGIN_REFUSED, To żądanie pochodziło z innej witryny i zostało odrzucone.]
+        - [ERR_HTTP_ACCESS_CHECK_UNAVAILABLE, Nie udało się ukończyć sprawdzania dostępu. Spróbuj ponownie później.]

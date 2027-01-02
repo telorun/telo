@@ -1,0 +1,17 @@
+# The built-in mails in French.
+kind: Self.Translations
+metadata: { name: frenchTranslations }
+lang: fr
+messages:
+  signUpSubject: "Confirmez votre adresse pour {$host}"
+  signUpText: "Ouvrez ce lien pour terminer votre inscription : {$link} — Si vous n’êtes pas à l’origine de cette demande, ignorez ce message."
+  accountExistsSubject: "Vous avez déjà un compte sur {$host}"
+  accountExistsText: "Quelqu’un, probablement vous, a essayé de s’inscrire avec cette adresse. Un compte existe déjà. Connectez-vous ici : {$link}"
+  invitationSubject: "Vous avez reçu une invitation à rejoindre {$host}"
+  invitationText: "Ouvrez ce lien pour accepter l’invitation : {$link}"
+  passwordResetSubject: "Choisissez un nouveau mot de passe pour {$host}"
+  passwordResetText: "Ouvrez ce lien pour choisir un nouveau mot de passe : {$link} — Si vous n’êtes pas à l’origine de cette demande, ignorez ce message. Votre mot de passe n’a pas changé."
+  emailChangeSubject: "Confirmez votre nouvelle adresse pour {$host}"
+  emailChangeText: "Ouvrez ce lien pour vous connecter désormais avec cette adresse : {$link} — Si vous n’êtes pas à l’origine de cette demande, ignorez ce message."
+  emailChangedSubject: "Votre adresse pour {$host} a été modifiée"
+  emailChangedText: "Votre compte sur {$host} utilise désormais une autre adresse de connexion ; celle-ci ne fonctionne plus. Si vous n’êtes pas à l’origine de ce changement, quelqu’un d’autre a peut-être accès à votre compte : contactez les responsables de {$host}."

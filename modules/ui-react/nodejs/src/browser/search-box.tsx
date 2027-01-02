@@ -1,3 +1,4 @@
+import { useRested } from "./rested-text.js";
 import { useClockPlace } from "./clock-site.js";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ComboboxGroup } from "../contract/ui-react-controls.js";
@@ -27,7 +28,6 @@ import { optionKey, searchable, useOptionPages, type OptionSourceSpec } from "./
 import type { RelatedLabels } from "./related-labels.js";
 import { separated } from "./separated.js";
 import { useSay, useText, type WireText } from "./texts.js";
-import { TYPING_PAUSE } from "./typing-pause.js";
 import { plainTypes } from "./validation.js";
 
 /** A source read when nothing is, so the hooks that read one can be called as always. */
@@ -43,17 +43,6 @@ const NO_SOURCE: OptionSourceSpec = {
 
 /** The field a source-less present read is pointed at while it is inactive. */
 const NO_FIELD: FilterField = { type: "value", property: "", operator: "eq", label: { set: "", key: "" }, schema: {}, pinned: false, control: "none", values: "all" };
-
-/** Text, once it has rested: at once when it empties. */
-function useRested(text: string): string {
-  const [rested, setRested] = useState(text);
-  useEffect(() => {
-    if (text === "") return setRested("");
-    const pause = setTimeout(() => setRested(text), TYPING_PAUSE);
-    return () => clearTimeout(pause);
-  }, [text]);
-  return rested;
-}
 
 export interface SearchBoxProps {
   id: string;
@@ -155,7 +144,7 @@ export function SearchBox(props: SearchBoxProps) {
   const present = choosesFromData && focused.values === "present" ? focused : undefined;
   const records = focus !== undefined && tokenFields[focus].relation && present === undefined ? focused : undefined;
 
-  const pages = useOptionPages(records?.options ?? NO_SOURCE, {}, useRested(records ? needle : ""), records !== undefined);
+  const pages = useOptionPages(records?.options ?? NO_SOURCE, {}, useRested(records ? needle : "")[0], records !== undefined);
   const counted = usePresentChoices(present ?? NO_FIELD, props.facetOf(present ?? NO_FIELD), present ? held(present) : [], present ? barFilterKey(present) : "", present !== undefined);
 
   const matches = (label: string) => needle === "" || label.toLowerCase().includes(needle.toLowerCase());

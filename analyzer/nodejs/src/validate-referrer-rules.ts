@@ -92,6 +92,8 @@ import {
 import { printedKindOf, quotedKindOf } from "./kind-spelling.js";
 import type { DeclarationLabels, Label } from "./declaration-label.js";
 import { parseKeys, pathText } from "./template-expansion.js";
+import type { WrittenPlace } from "./quoted-place.js";
+import { elementPlace, unknownValuePlace, unknownValueText, writtenPlace, type UnknownValuePlace } from "./unknown-value-place.js";
 
 export interface ReferrerRuleIssue {
   /** The family's own refusal, or the engine's verdict on a condition under its code. */
@@ -125,7 +127,8 @@ export type ReferrerRuleFinding =
       /** A hole of the message that failed: shown as written in `message`. */
       messageFailure?: RuleMessageFailure;
     }
-  | { kind: "skipped"; rule: ReferrerRule; referrer: Referrer; dynamic: DynamicLeaf }
+  /** `unknown`: where the value was written, where a binding of the rule places it. */
+  | { kind: "skipped"; rule: ReferrerRule; referrer: Referrer; dynamic: DynamicLeaf; unknown?: UnknownValuePlace }
   | { kind: "unbound"; rule: ReferrerRule; referrer: Referrer; failure: PeerBindingFailure }
   /** `in`: the expression that failed, the condition where absent; `element`,
    *  under `in:`: the path it failed at in the judged resource. */
@@ -791,7 +794,8 @@ export function evaluateReferrerRuleAt(
     }
     for (const [index, subject] of subjects.entries()) {
       if (subject?.dynamic) {
-        out.push({ kind: "skipped", rule, referrer, dynamic: subject.dynamic });
+        const unknown = writtenPlace({ declaration: manifest, view: always.self, path: subject.dynamic.path });
+        out.push({ kind: "skipped", rule, referrer, dynamic: subject.dynamic, ...(unknown ? { unknown } : {}) });
         continue;
       }
       const at = scopeAt(subject);
@@ -831,10 +835,15 @@ export function evaluateReferrerRuleAt(
         return out;
       }
       if (dynamic !== undefined) {
+        const unknown = unknownValuePlace(dynamic.path, (binding, at) => {
+          if (binding === "referrer") return { declaration: referrer.manifest, view: always.referrer, path: "" };
+          const path = elementPlace(binding, at, subject ?? { path: "" }, (each) => subjects[group!.indexes[each]!]!.path);
+          return path === undefined ? undefined : { declaration: manifest, view: always.self, path };
+        });
         out.push(
           dynamic.failure
             ? { kind: "unbound", rule, referrer, failure: dynamic.failure }
-            : { kind: "skipped", rule, referrer, dynamic },
+            : { kind: "skipped", rule, referrer, dynamic, ...(unknown ? { unknown } : {}) },
         );
         continue;
       }
@@ -945,7 +954,7 @@ export interface ReferrerRuleDiagnostic {
   path?: string;
   /** The places of `manifest` the message quotes, in order — `path` alone
    *  where absent. */
-  quotes?: string[];
+  quotes?: readonly (string | WrittenPlace)[];
   rule: string;
   /** Under `PREPARED_LIMIT_EXCEEDED`, the budget a judged document's rule ran out of. */
   limit?: PreparedLimit;
@@ -1068,17 +1077,23 @@ export function reportReferrerRules(
     }
     if (finding.kind === "skipped") {
       const referrer = placed(finding.referrer.manifest, finding.referrer.path);
+      const held = finding.unknown && placed(finding.unknown.declaration, finding.unknown.at);
+      const ofReported = held !== undefined && held.manifest === referrer.manifest;
       out.push({
         code: "REFERRER_RULE_SKIPPED",
         severity: "information",
         message:
           `${referrer.judged ? "" : `${referrer.label}: `}rule ` +
           `'${finding.rule.code}' from ${declaringKind} did not run at ` +
-          `'${referrer.path}' — the value holds ${finding.dynamic.what} at ` +
-          `'${finding.dynamic.path}', which is not known until the resource is created. ` +
-          "Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
+          `'${referrer.path}' — ` +
+          unknownValueText(
+            finding.dynamic,
+            held && { at: held.path, ...(finding.unknown!.beyond === undefined ? {} : { beyond: finding.unknown!.beyond }) },
+            !held || ofReported ? undefined : held.judged ? "the declaration" : held.label,
+          ),
         manifest: referrer.manifest,
         path: referrer.path,
+        quotes: [referrer.path, ...(ofReported ? [{ text: held.path, anywhere: true }] : [])],
         rule: finding.rule.code,
       });
       continue;

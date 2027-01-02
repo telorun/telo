@@ -1,0 +1,17 @@
+# The built-in mails in Polish.
+kind: Self.Translations
+metadata: { name: polishTranslations }
+lang: pl
+messages:
+  signUpSubject: "Potwierdź swój adres w {$host}"
+  signUpText: "Otwórz ten link, aby dokończyć rejestrację: {$link} — Jeśli to nie Twoja prośba, zignoruj tę wiadomość."
+  accountExistsSubject: "Masz już konto w {$host}"
+  accountExistsText: "Ktoś, prawdopodobnie Ty, próbował zarejestrować się z tym adresem. Ma on już konto. Zaloguj się tutaj: {$link}"
+  invitationSubject: "Masz zaproszenie do {$host}"
+  invitationText: "Otwórz ten link, aby przyjąć zaproszenie: {$link}"
+  passwordResetSubject: "Ustaw nowe hasło do {$host}"
+  passwordResetText: "Otwórz ten link, aby ustawić nowe hasło: {$link} — Jeśli to nie Twoja prośba, zignoruj tę wiadomość. Twoje hasło się nie zmieniło."
+  emailChangeSubject: "Potwierdź swój nowy adres w {$host}"
+  emailChangeText: "Otwórz ten link, aby odtąd logować się tym adresem: {$link} — Jeśli to nie Twoja prośba, zignoruj tę wiadomość."
+  emailChangedSubject: "Twój adres w {$host} został zmieniony"
+  emailChangedText: "Twoje konto w {$host} ma teraz inny adres do logowania, a ten już nie działa. Jeśli to nie Twoja zmiana, ktoś inny może mieć dostęp do Twojego konta: skontaktuj się z osobami prowadzącymi {$host}."

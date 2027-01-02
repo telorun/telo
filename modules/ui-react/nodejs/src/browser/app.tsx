@@ -78,26 +78,57 @@ export interface AppProps {
  *  drawn without it. */
 const STYLESHEET_WAIT_MS = 5000;
 
+/** When a stylesheet that failed is asked for again. A browser drops every
+ *  request under way when its network changes. */
+const STYLESHEET_RETRIES_MS = [100, 400, 1000];
+
+/** When each stylesheet link this page added has loaded, or failed for good. */
+const settling = new WeakMap<HTMLLinkElement, Promise<void>>();
+
 /** Keep the page's stylesheet links equal to the list, in its order. Settles
- *  once every one it added has loaded, has failed, or has taken too long. */
+ *  once every one of them has loaded, has failed, or has taken too long,
+ *  those an earlier call added included. */
 function applyStylesheets(urls: string[]): Promise<void> {
   const links = [...document.head.querySelectorAll<HTMLLinkElement>("link[data-telo-stylesheet]")];
-  if (links.map((link) => link.getAttribute("href")).join("\n") === urls.join("\n")) return Promise.resolve();
+  if (links.map((link) => link.getAttribute("href")).join("\n") === urls.join("\n")) return inTime(links.map((link) => settling.get(link)));
   for (const link of links) link.remove();
-  const settled = urls.map((url) => {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = url;
-    link.setAttribute("data-telo-stylesheet", "");
-    const done = new Promise<void>((resolve) => {
-      link.addEventListener("load", () => resolve(), { once: true });
-      link.addEventListener("error", () => resolve(), { once: true });
-    });
-    document.head.append(link);
-    return done;
-  });
-  return Promise.race([Promise.all(settled).then(() => {}), new Promise<void>((resolve) => setTimeout(resolve, STYLESHEET_WAIT_MS))]);
+  return inTime(
+    urls.map((url) => {
+      const link = stylesheetLink(url);
+      document.head.append(link);
+      return settling.get(link);
+    }),
+  );
 }
+
+/** A link to a stylesheet; one that fails is replaced where it stands by the next try. */
+function stylesheetLink(url: string, tried = 0): HTMLLinkElement {
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = url;
+  link.setAttribute("data-telo-stylesheet", "");
+  const done = new Promise<void>((resolve) => {
+    link.addEventListener("load", () => resolve(), { once: true });
+    link.addEventListener(
+      "error",
+      () => {
+        if (tried === STYLESHEET_RETRIES_MS.length) return resolve();
+        setTimeout(() => {
+          if (!link.isConnected) return resolve();
+          const again = stylesheetLink(url, tried + 1);
+          link.replaceWith(again);
+          void settling.get(again)!.then(resolve);
+        }, STYLESHEET_RETRIES_MS[tried]);
+      },
+      { once: true },
+    );
+  });
+  settling.set(link, done);
+  return link;
+}
+
+const inTime = (settled: (Promise<void> | undefined)[]): Promise<void> =>
+  Promise.race([Promise.all(settled).then(() => {}), new Promise<void>((resolve) => setTimeout(resolve, STYLESHEET_WAIT_MS))]);
 
 /** The last boundary: whatever no node's own boundary caught is shown as the
  *  error node, so the document is never left blank. */

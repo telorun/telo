@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: SetupTokenNullable, version: 1.0.0 }
+imports: { Accounts: ../../.., Authz: ../../../../authz, Parts: ./parts, SQLite: ../../../../sqlite }
+secrets: { setupToken: { env: SETUP_TOKEN, type: string, minLength: 16, default: null } }
+targets: []
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+administration:
+  policy:
+    kind: Authz.RbacPolicy
+    permissions: !ref Parts.permissions
+    roles: [{ kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.manage] } } }]
+    assignments: [!ref Parts.storedAssignments]
+  setup: { role: administrator, firstRun: { token: !cel "secrets.setupToken" } }

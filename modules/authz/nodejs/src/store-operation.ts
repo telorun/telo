@@ -68,10 +68,22 @@ export function refuseUnknownPermissions(describe: string, catalog: readonly str
   );
 }
 
+/** The permissions among `needed` that `by` does not hold under `policy`, computed as
+ *  `GetEffectivePermissions` computes them. */
+async function lackedBy(
+  policy: AdministeredPolicy,
+  by: Actor,
+  needed: readonly string[],
+  ctx?: InvokeContext,
+): Promise<string[]> {
+  if (needed.length === 0) return [];
+  const held = new Set((await policy.effectiveOf({ issuer: by.issuer ?? null, subject: by.subject }, ctx)).permissions);
+  return sortedUnique(needed.filter((p) => !held.has(p)));
+}
+
 /**
  * The bound on delegation: refuses unless every permission the write grants is among
- * `by`'s effective permissions under `policy`, computed as `GetEffectivePermissions`
- * computes them. Names what `by` lacks.
+ * `by`'s effective permissions under `policy`. Names what `by` lacks.
  */
 export async function refuseBeyondHeld(
   describe: string,
@@ -80,13 +92,31 @@ export async function refuseBeyondHeld(
   granted: readonly string[],
   ctx?: InvokeContext,
 ): Promise<void> {
-  if (granted.length === 0) return;
-  const held = new Set((await policy.effectiveOf({ issuer: by.issuer ?? null, subject: by.subject }, ctx)).permissions);
-  const lacking = sortedUnique(granted.filter((p) => !held.has(p)));
+  const lacking = await lackedBy(policy, by, granted, ctx);
   if (lacking.length === 0) return;
   throw new InvokeError(
     ERR_AUTHZ_PERMISSION_NOT_HELD,
     `${describe}: the caller does not hold ${lacking.map((p) => `"${p}"`).join(", ")}, so cannot grant ${lacking.length === 1 ? "it" : "them"}. Nothing was written.`,
+    { permissions: lacking },
+  );
+}
+
+/**
+ * The same bound on changing or taking away a role: refuses unless `by` holds every
+ * permission of `role` the write touches.
+ */
+export async function refuseBeyondRole(
+  policy: AdministeredPolicy,
+  by: Actor,
+  role: string,
+  permissions: readonly string[],
+  ctx?: InvokeContext,
+): Promise<void> {
+  const lacking = await lackedBy(policy, by, permissions, ctx);
+  if (lacking.length === 0) return;
+  throw new InvokeError(
+    ERR_AUTHZ_PERMISSION_NOT_HELD,
+    `${by.subject} does not hold a permission of the role '${role}': ${lacking.join(", ")}`,
     { permissions: lacking },
   );
 }

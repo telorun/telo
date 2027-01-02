@@ -1,0 +1,110 @@
+# Every screen whose block the realm lacks, placed on its own.
+kind: Telo.Application
+metadata: { name: ScreensMissing, version: 1.0.0 }
+lang: en
+imports:
+  Accounts: ../../../../accounts
+  AccountsUi: ../../..
+  Authz: ../../../../authz
+  AuthzSqlite: ../../../../authz-sqlite
+  SQLite: ../../../../sqlite
+  Crypto: ../../../../crypto
+  CacheMemory: ../../../../cache-memory
+  HttpDispatch: ../../../../http-dispatch
+  Identity: ../../../../identity
+  KvStoreMemory: ../../../../kv-store-memory
+  RateLimit: ../../../../rate-limit
+  Session: ../../../../session
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+targets: []
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: KvStoreMemory.Store
+metadata: { name: records }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref records
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: cookie }
+name: session
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: bare
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 5, window: 15m }
+---
+kind: AccountsUi.AccountApi
+metadata: { name: accountApi }
+realm: !ref realm
+cookie: !ref cookie
+---
+# Administration and no invitations.
+kind: Accounts.Realm
+metadata: { name: staffed }
+name: staffed
+users: !ref users
+sessions: !ref sessions
+store: !ref records
+passwords:
+  hasher: { kind: Crypto.PasswordHash, algorithm: argon2id }
+  budget: { kind: RateLimit.Budget, store: { kind: CacheMemory.Store }, limit: 5, window: 15m }
+administration: { policy: !ref policy }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref assignmentTable]
+---
+kind: Authz.RbacPolicy
+metadata: { name: policy }
+permissions: { kind: Authz.Permissions, permissions: { users.read: {}, users.manage: {} } }
+roles: [{ kind: Authz.DeclaredRoles, roles: { administrator: { permissions: [users.manage] } } }]
+assignments: [{ kind: AuthzSqlite.AssignmentStore, connection: !ref db, schema: !ref schema, table: !ref assignmentTable }]
+---
+kind: AccountsUi.UserAdminApi
+metadata: { name: userApi }
+realm: !ref staffed
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Desk
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Desk
+      children:
+        - { kind: AccountsUi.SignUpForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.ForgotPasswordForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.SetupForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.SignInForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.ChangePasswordForm, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.SessionList, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.Profile, api: !ref accountApi, basePath: /api/account }
+        - { kind: AccountsUi.InvitationList, api: !ref userApi, basePath: /api/users }
+        - { kind: AccountsUi.InvitationCreate, api: !ref userApi, basePath: /api/users }
+  mounts:
+    - { path: /invitations, router: { kind: AccountsUi.InvitationManager, api: !ref userApi, basePath: /api/users } }

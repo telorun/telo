@@ -274,6 +274,8 @@
         "entryValue": {"message":["Value"],"lang":"en"},
         "addEntry": {"message":["Add entry"],"lang":"en"},
         "removeEntry": {"message":["Remove entry"],"lang":"en"},
+        "showPassword": {"message":["Show password"],"lang":"en"},
+        "hidePassword": {"message":["Hide password"],"lang":"en"},
         "duplicateKey": {"message":["Another entry has this key"],"lang":"en"},
         "emptyKey": {"message":["A key is required"],"lang":"en"},
         "moveEntryUp": {"message":["Move up"],"lang":"en"},
@@ -1523,6 +1525,7 @@
                   "owner": {"type":"string"},
                   "watchers": {"type":"array","items":{"type":"string"}},
                   "reviewers": {"type":"array","items":{"type":"string"}},
+                  "helpers": {"type":"array","items":{"type":"string"}},
                   "period": {"type":"object","properties":{"from":{"type":"string","format":"date"},"to":{"type":"string","format":"date"}}}
                 }
               },
@@ -1595,6 +1598,22 @@
                   "surface": {"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}
                 },
                 {
+                  "type": "choice",
+                  "property": "helpers",
+                  "label": {"message":["Helpers"],"lang":"en"},
+                  "control": "auto",
+                  "options": {
+                    "type": "collection",
+                    "schema": {"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"team":{"type":"string"}}},
+                    "value": {"root":"row","path":["id"]},
+                    "label": {"expression":"row.name","chain":{"root":"row","path":["name"]}},
+                    "hint": {"expression":"row.team","chain":{"root":"row","path":["team"]}},
+                    "basePath": "/api/team",
+                    "filters": {},
+                    "pageSize": 25
+                  }
+                },
+                {
                   "type": "dateRange",
                   "property": "period",
                   "label": {"message":["Period"],"lang":"en"},
@@ -1607,7 +1626,7 @@
                 }
               ],
               "groups": [{"name":"how","label":{"message":["How"],"lang":"en"},"description":{"message":["How it is done."],"lang":"en"}}],
-              "state": {"address":false,"store":{"type":"memory"},"fields":["urgent","effort","owner","watchers","reviewers","period"]},
+              "state": {"address":false,"store":{"type":"memory"},"fields":["urgent","effort","owner","watchers","reviewers","helpers","period"]},
               "onSubmit": {
                 "mutation": {
                   "id": "mutation POST /api/tasks",
@@ -1662,7 +1681,8 @@
             "next": "Mg"
           }
         },
-        "GET /api/nobody": {"status":200,"body":{"rows":[],"total":0,"next":null}}
+        "GET /api/nobody": {"status":200,"body":{"rows":[],"total":0,"next":null}},
+        "GET /api/team": {"status":200,"body":{"rows":[{"id":"t1","name":"Grace","team":"blue"},{"id":"t2","name":"Linus","team":"green"}],"total":2,"next":null}}
       },
       "steps": [
         {"expect":{"present":[{"part":"range-control"},{"part":"range-previous"},{"part":"range-next"},{"part":"range-trigger","text":"This month"}]}},
@@ -1687,7 +1707,15 @@
         {"expect":{"present":[{"part":"picker-chosen"},{"part":"option-hint"},{"part":"picker-search"}]}},
         {"key":"Escape"},
         {"click":{"part":"picker-trigger","index":1}},
-        {"expect":{"present":[{"part":"picker-empty"}]}}
+        {"expect":{"present":[{"part":"picker-empty"}]}},
+        {"key":"Escape"},
+        {"click":{"part":"search-input"}},
+        {"expect":{"present":[{"part":"chips"},{"part":"combobox-content"}]}},
+        {"click":{"part":"combobox-item","index":0}},
+        {"click":{"part":"combobox-item","index":1}},
+        {"expect":{"present":[{"part":"chip","text":"Grace"},{"part":"chip","text":"Linus"}]}},
+        {"click":{"part":"chip-remove","index":0}},
+        {"expect":{"present":[{"part":"chip","text":"Linus"}],"absent":[{"part":"chip","text":"Grace"}]}}
       ]
     },
     {
@@ -2605,7 +2633,7 @@
       ]
     },
     {
-      "name": "a select, a multi-select and the unsaved-input question over a drawer, each closing alone",
+      "name": "a select, a list field's chips and the unsaved-input question over a drawer, each closing alone",
       "path": "/",
       "app": {"specVersion":2,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Layers"],"lang":"en"},"layouts":["main"]},{"path":"/scene-create-9-0","layouts":["main"]},{"path":"/scene-edit-9-0","layouts":["main"]}],"stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},
       "layouts": {"main":{"specVersion":2,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"layers","path":"/","text":{"message":["Layers"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},
@@ -2690,11 +2718,11 @@
         {"key":"ArrowDown","on":{"part":"select","within":{"part":"surface","attributes":{"data-surface":"drawer"}}}},
         {"press":{"part":"surface-title","within":{"part":"surface","attributes":{"data-surface":"drawer"}}}},
         {"expect":{"absent":[{"part":"select-content"}],"present":[{"part":"surface","attributes":{"data-surface":"drawer"}}]}},
-        {"key":"ArrowDown","on":{"part":"select","within":{"part":"surface","attributes":{"data-surface":"drawer"}},"index":1}},
-        {"click":{"part":"select-item","text":"urgent"}},
-        {"expect":{"present":[{"part":"select-content"},{"part":"surface","attributes":{"data-surface":"drawer"}}]}},
+        {"key":"ArrowDown","on":{"part":"search-input","within":{"part":"surface","attributes":{"data-surface":"drawer"}}}},
+        {"click":{"part":"combobox-item","text":"urgent"}},
+        {"expect":{"present":[{"part":"combobox-content"},{"part":"surface","attributes":{"data-surface":"drawer"}}]}},
         {"key":"Escape"},
-        {"expect":{"absent":[{"part":"select-content"}],"present":[{"part":"surface","attributes":{"data-surface":"drawer"}}]}},
+        {"expect":{"absent":[{"part":"combobox-content"}],"present":[{"part":"surface","attributes":{"data-surface":"drawer"}}]}},
         {"key":"Escape"},
         {
           "expect": {"present":[{"part":"surface","attributes":{"data-surface":"confirmation"}},{"part":"surface","attributes":{"data-surface":"drawer"}}]}
@@ -2715,7 +2743,7 @@
       ]
     },
     {
-      "name": "a select and a multi-select in a popover, and a tooltip over it, each closing alone; a chip's popover over a popover filter overlay, closed together by a press outside both unless a list is open",
+      "name": "a select and a list field's chips in a popover, and a tooltip over it, each closing alone; a chip's popover over a popover filter overlay, closed together by a press outside both unless a list is open",
       "path": "/",
       "app": {"specVersion":2,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Layers"],"lang":"en"},"layouts":["main"]},{"path":"/scene-create-10-0","layouts":["main"]},{"path":"/scene-edit-10-0","layouts":["main"]}],"stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},
       "layouts": {"main":{"specVersion":2,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"layers","path":"/","text":{"message":["Layers"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},
@@ -2816,10 +2844,10 @@
         {"expect":{"present":[{"part":"select-content"},{"part":"surface","attributes":{"data-surface":"popover"}}]}},
         {"key":"Escape"},
         {"expect":{"absent":[{"part":"select-content"}],"present":[{"part":"surface","attributes":{"data-surface":"popover"}}]}},
-        {"key":"ArrowDown","on":{"part":"select","within":{"part":"surface","attributes":{"data-surface":"popover"}},"index":1}},
-        {"expect":{"present":[{"part":"select-content"}]}},
+        {"key":"ArrowDown","on":{"part":"search-input","within":{"part":"surface","attributes":{"data-surface":"popover"}}}},
+        {"expect":{"present":[{"part":"combobox-content"}]}},
         {"press":{"part":"surface-title","within":{"part":"surface","attributes":{"data-surface":"popover"}}}},
-        {"expect":{"absent":[{"part":"select-content"}],"present":[{"part":"surface","attributes":{"data-surface":"popover"}}]}},
+        {"expect":{"absent":[{"part":"combobox-content"}],"present":[{"part":"surface","attributes":{"data-surface":"popover"}}]}},
         {"focus":{"part":"row-edit"}},
         {"expect":{"present":[{"part":"tooltip"},{"part":"surface","attributes":{"data-surface":"popover"}}]}},
         {"key":"Escape"},
@@ -2965,10 +2993,10 @@
         {"expect":{"absent":[{"part":"surface","attributes":{"data-surface":"dialog"}}]}},
         {"click":{"part":"listing-create"}},
         {"fill":{"part":"input","within":{"part":"surface","attributes":{"data-surface":"dialog"}}},"value":"Draft"},
-        {"key":"ArrowDown","on":{"part":"select","within":{"part":"surface","attributes":{"data-surface":"dialog"}},"index":1}},
-        {"expect":{"present":[{"part":"select-content"},{"part":"surface","attributes":{"data-surface":"dialog"}}]}},
+        {"key":"ArrowDown","on":{"part":"search-input","within":{"part":"surface","attributes":{"data-surface":"dialog"}}}},
+        {"expect":{"present":[{"part":"combobox-content"},{"part":"surface","attributes":{"data-surface":"dialog"}}]}},
         {"key":"Escape"},
-        {"expect":{"absent":[{"part":"select-content"}],"present":[{"part":"surface","attributes":{"data-surface":"dialog"}}]}},
+        {"expect":{"absent":[{"part":"combobox-content"}],"present":[{"part":"surface","attributes":{"data-surface":"dialog"}}]}},
         {"key":"Escape"},
         {
           "expect": {"present":[{"part":"surface","attributes":{"data-surface":"confirmation"}},{"part":"surface","attributes":{"data-surface":"dialog"}}]}
@@ -9221,6 +9249,7 @@
       ]
     },
     {"name":"cards: a figure pressed as a whole and a listing drawing no frame of its own; a page writing its title opened with no second one, then a page writing none","path":"/","app":{"specVersion":2,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Overview"],"lang":"en"},"layouts":[]},{"path":"/scene-written","title":{"message":["Customer page"],"lang":"en"},"layouts":[]},{"path":"/scene-untitled","title":{"message":["Notes"],"lang":"en"},"layouts":[]}],"stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},"pages":{"/":{"specVersion":2,"title":{"message":["Overview"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"text","text":{"message":["Overview"],"lang":"en"},"fill":false,"style":"title"},{"type":"card","press":{"to":{"type":"navigate","href":{"path":{"value":"/scene-untitled"},"pathParams":{},"queryParams":{}}},"label":{"message":["Revenue"],"lang":"en"}},"fill":false,"children":[{"type":"text","text":{"message":["Revenue"],"lang":"en"},"fill":false,"style":"muted"},{"type":"text","text":{"message":["48,200"],"lang":"en"},"fill":false,"style":"heading"}]},{"type":"card","press":null,"fill":false,"children":[{"type":"listing","press":null,"schema":{"type":"object","properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Customer"}}},"basePath":"/api/customers","key":"id","query":{},"pageSize":5,"paging":"pages","sort":{"sortable":[],"initial":null},"show":{"count":true},"create":null,"edit":null,"delete":false,"rowActions":[],"rowActionsDisplay":"auto","relations":{},"empty":{"type":"text","text":{"message":["No customers"],"lang":"en"},"fill":false,"style":"muted"},"layout":{"type":"table","columns":[{"header":{"message":["Customer"],"lang":"en"},"value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"present":{"type":"string"},"labels":[]}],"reads":{}},"form":null,"fill":false}]},{"type":"link","text":{"message":["New customer"],"lang":"en"},"to":{"type":"openPage","href":{"path":{"value":"/scene-written"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"button":null,"fill":false},{"type":"link","text":{"message":["Notes"],"lang":"en"},"to":{"type":"openPage","href":{"path":{"value":"/scene-untitled"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"button":null,"fill":false}]},"/scene-written":{"specVersion":2,"title":{"message":["Customer page"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"text","text":{"message":["New customer"],"lang":"en"},"fill":false,"style":"title"},{"type":"text","text":{"message":["The form"],"lang":"en"},"fill":false}]},"/scene-untitled":{"specVersion":2,"title":{"message":["Notes"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"text","text":{"message":["The notes"],"lang":"en"},"fill":false}]}},"responses":{"GET /api/customers":{"status":200,"body":{"rows":[{"id":1,"text":"Ada"}],"total":1,"next":null}}},"steps":[{"wait":500},{"expect":{"present":[{"part":"card"},{"part":"press"},{"part":"table-frame","attributes":{"data-embedded":"true"},"within":{"part":"card","index":1}}]}},{"click":{"part":"link","text":"New customer"}},{"expect":{"present":[{"part":"surface-body"},{"part":"text","text":"New customer","within":{"part":"surface-body"}}],"absent":[{"part":"surface-title"}]}},{"click":{"part":"surface-close"}},{"click":{"part":"link","text":"Notes"}},{"expect":{"present":[{"part":"surface-title","text":"Notes"}]}}]},
-    {"name":"a figure: a text, a value and a time of style stat in a card","path":"/","app":{"specVersion":2,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Figures"],"lang":"en"},"layouts":[]}],"stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},"layouts":{},"pages":{"/":{"specVersion":2,"title":{"message":["Figures"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"card","press":null,"fill":false,"children":[{"type":"text","text":{"message":["Revenue"],"lang":"en"},"style":"muted","fill":false},{"type":"text","text":{"message":["48 200"],"lang":"en"},"style":"stat","fill":false},{"type":"value","value":{"value":132},"labels":[],"style":["stat","success"],"fill":false},{"type":"time","value":{"value":"2026-01-01"},"relative":false,"style":"stat","fill":false}]}]}},"responses":{},"steps":[{"expect":{"attributes":[{"of":{"part":"text","text":"48 200"},"name":"data-style","value":"stat"},{"of":{"part":"value","text":"132"},"name":"data-style","value":"stat success"},{"of":{"part":"time"},"name":"data-style","value":"stat"}]}}]}
+    {"name":"a figure: a text, a value and a time of style stat in a card","path":"/","app":{"specVersion":2,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Figures"],"lang":"en"},"layouts":[]}],"stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},"layouts":{},"pages":{"/":{"specVersion":2,"title":{"message":["Figures"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"card","press":null,"fill":false,"children":[{"type":"text","text":{"message":["Revenue"],"lang":"en"},"style":"muted","fill":false},{"type":"text","text":{"message":["48 200"],"lang":"en"},"style":"stat","fill":false},{"type":"value","value":{"value":132},"labels":[],"style":["stat","success"],"fill":false},{"type":"time","value":{"value":"2026-01-01"},"relative":false,"style":"stat","fill":false}]}]}},"responses":{},"steps":[{"expect":{"attributes":[{"of":{"part":"text","text":"48 200"},"name":"data-style","value":"stat"},{"of":{"part":"value","text":"132"},"name":"data-style","value":"stat success"},{"of":{"part":"time"},"name":"data-style","value":"stat"}]}}]},
+    {"name":"a sign-in form: a password masked until the eye in its box shows it, the fields saying what autofill they take","path":"/","app":{"specVersion":2,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Sign in"],"lang":"en"},"layouts":[]}],"stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},"layouts":{},"pages":{"/":{"specVersion":2,"title":{"message":["Sign in"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"form","id":"Scene/signIn","schema":{"type":"object","properties":{"identifier":{"type":"string"},"password":{"type":"string","format":"password"}}},"record":null,"initialValues":null,"unsaved":"discard","afterSubmit":"keep","fields":[{"type":"input","property":"identifier","label":{"message":["Name"],"lang":"en"},"description":null,"labels":[],"control":"auto","autocomplete":"username"},{"type":"input","property":"password","label":{"message":["Password"],"lang":"en"},"description":null,"labels":[],"control":"auto","autocomplete":"current-password"}],"groups":[],"state":{"address":false,"store":{"type":"memory"},"fields":[]},"onSubmit":null,"autosave":null,"onSuccess":[],"onFailure":[],"clearAnswerOn":[],"fill":false}]}},"responses":{},"steps":[{"expect":{"present":[{"part":"field-reveal","attributes":{"aria-label":"Show password"}}],"attributes":[{"of":{"part":"input","index":1},"name":"type","value":"password"},{"of":{"part":"input","index":1},"name":"autocomplete","value":"current-password"},{"of":{"part":"field-reveal"},"name":"type","value":"button"},{"of":{"part":"form"},"name":"autocomplete","value":null}]}},{"fill":{"part":"input","index":1},"value":"correct horse"},{"click":{"part":"field-reveal"}},{"expect":{"present":[{"part":"field-reveal","attributes":{"aria-label":"Hide password"}}],"attributes":[{"of":{"part":"input","index":1},"name":"type","value":"text"}]}},{"click":{"part":"field-reveal"}},{"expect":{"present":[{"part":"field-reveal","attributes":{"aria-label":"Show password"}}],"attributes":[{"of":{"part":"input","index":1},"name":"type","value":"password"}]}}]}
   ]
 }

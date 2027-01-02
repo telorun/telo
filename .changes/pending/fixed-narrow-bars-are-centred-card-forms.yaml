@@ -1,0 +1,20 @@
+units:
+  modules/ui-react: Fixed
+body: >-
+  Narrow bars are centred, card forms keep their buttons, composing Enter picks nothing,
+  and a page waits for its styles.
+
+
+  - On a narrow screen a `Ui.Bar` holding only a centre is centred, no longer pushed in
+  by its empty start
+
+  - Enter that confirms composed text no longer picks a suggestion in a list under a
+  text box
+
+  - A form in a `Ui.Card` inside a drawer or dialog keeps its buttons in the card, no
+  longer drawn as the surface's footer
+
+  - A stylesheet that fails to load, as when the visitor's network changes, is asked for
+  again before the page is drawn
+
+  - Leaving for another address while the styles load no longer draws the page unstyled

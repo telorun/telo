@@ -1,0 +1,17 @@
+# The built-in mails in Turkish.
+kind: Self.Translations
+metadata: { name: turkishTranslations }
+lang: tr
+messages:
+  signUpSubject: "{$host} için adresinizi onaylayın"
+  signUpText: "Kaydınızı tamamlamak için bu bağlantıyı açın: {$link} — Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın."
+  accountExistsSubject: "{$host} üzerinde zaten bir hesabınız var"
+  accountExistsText: "Biri, büyük olasılıkla siz, bu adresle kaydolmaya çalıştı. Bu adresin zaten bir hesabı var. Buradan giriş yapın: {$link}"
+  invitationSubject: "{$host} için davet edildiniz"
+  invitationText: "Daveti kabul etmek için bu bağlantıyı açın: {$link}"
+  passwordResetSubject: "{$host} için yeni bir parola belirleyin"
+  passwordResetText: "Yeni bir parola belirlemek için bu bağlantıyı açın: {$link} — Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın. Parolanız değişmedi."
+  emailChangeSubject: "{$host} için yeni adresinizi onaylayın"
+  emailChangeText: "Bundan sonra bu adresle giriş yapmak için bu bağlantıyı açın: {$link} — Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın."
+  emailChangedSubject: "{$host} için adresiniz değiştirildi"
+  emailChangedText: "{$host} hesabınıza artık başka bir adresle giriş yapılıyor; bu adres artık geçerli değil. Bu değişikliği siz yapmadıysanız hesabınız başka birinin elinde olabilir: {$host} yöneticileriyle iletişime geçin."

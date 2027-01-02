@@ -1,0 +1,137 @@
+kind: Telo.Application
+metadata:
+  name: ManagesPeople
+  version: 1.0.0
+  description: >-
+    An administrator creates, finds, disables, signs out and deletes people, and cannot lock themselves out.
+imports:
+  App: ../../../modules/app
+  Assert: ../../../modules/assert
+  Visitor: ./__fixtures__/visitor
+# Resolved against the working directory, so the database path built from it is absolute.
+variables:
+  scratchDir: { env: USER_ACCOUNTS_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    # A fresh database per run: the file outlives the test.
+    variables: { dbFile: !cel "variables.scratchDir.joinPath('user-accounts-' + uuidv4() + '.db')" }
+targets: [!ref app]
+steps:
+  - name: at
+    value: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}"
+  - name: setup
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/setup'"
+      body: { identifier: ada@acme.example, name: Ada, password: the administrator password }
+  - name: ada
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: ada@acme.example, password: the administrator password }
+  - name: created
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/users'"
+      cookie: !cel "steps.ada.result.cookie"
+      body: { identifier: carol, name: Carol, password: the first password of carol }
+  - name: carol
+    value: !interpolate "${{ steps.at.result }}/api/users/${{ steps.created.result.body.subject }}"
+  - name: found
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/users?search=CAR'", cookie: !cel "steps.ada.result.cookie" }
+  - name: signsIn
+    invoke: !ref Visitor.call
+    inputs: &carolSignsIn
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: carol, password: the first password of carol }
+  - name: disabled
+    invoke: !ref Visitor.call
+    inputs: { method: PATCH, url: !cel "steps.carol.result", cookie: !cel "steps.ada.result.cookie", body: { disabled: true } }
+  - name: shutOut
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/profile'", cookie: !cel "steps.signsIn.result.cookie" }
+  - name: refused
+    invoke: !ref Visitor.call
+    inputs: *carolSignsIn
+  - name: enabled
+    invoke: !ref Visitor.call
+    inputs: { method: PATCH, url: !cel "steps.carol.result", cookie: !cel "steps.ada.result.cookie", body: { disabled: false } }
+  - name: newPassword
+    invoke: !ref Visitor.call
+    inputs:
+      method: PUT
+      url: !cel "steps.carol.result + '/password'"
+      cookie: !cel "steps.ada.result.cookie"
+      body: { password: the second password of carol }
+  - name: again
+    invoke: !ref Visitor.call
+    inputs:
+      method: POST
+      url: !cel "steps.at.result + '/api/account/sign-in'"
+      body: { identifier: carol, password: the second password of carol }
+  - name: ended
+    invoke: !ref Visitor.call
+    inputs: { method: DELETE, url: !cel "steps.carol.result + '/sessions'", cookie: !cel "steps.ada.result.cookie" }
+  - name: signedOut
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/profile'", cookie: !cel "steps.again.result.cookie" }
+  - name: ownAccount
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.at.result + '/api/account/session'", cookie: !cel "steps.ada.result.cookie" }
+  - name: lockOut
+    invoke: !ref Visitor.call
+    inputs:
+      method: DELETE
+      url: !interpolate "${{ steps.at.result }}/api/users/${{ steps.ownAccount.result.body.user.subject }}"
+      cookie: !cel "steps.ada.result.cookie"
+  - name: deleted
+    invoke: !ref Visitor.call
+    inputs: { method: DELETE, url: !cel "steps.carol.result", cookie: !cel "steps.ada.result.cookie" }
+  - name: gone
+    invoke: !ref Visitor.call
+    inputs: { url: !cel "steps.carol.result", cookie: !cel "steps.ada.result.cookie" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "steps.created.result.status"
+        found: !cel "steps.found.result.body.rows.map(u, u.identifier)"
+        signsIn: !cel "steps.signsIn.result.status"
+        disabled: !cel "steps.disabled.result.body.disabled"
+        shutOut: !cel "steps.shutOut.result.status"
+        refused: !cel "steps.refused.result.body.data.reason"
+        enabled: !cel "steps.enabled.result.body.disabled"
+        newPassword: !cel "steps.newPassword.result.status"
+        again: !cel "steps.again.result.status"
+        ended: !cel "steps.ended.result.status"
+        signedOut: !cel "steps.signedOut.result.status"
+        lockOut: !cel "{'status': steps.lockOut.result.status, 'code': steps.lockOut.result.body.code}"
+        deleted: !cel "steps.deleted.result.status"
+        gone: !cel "steps.gone.result.status"
+      expected:
+        created: 201
+        found: [carol]
+        signsIn: 204
+        disabled: true
+        shutOut: 401
+        refused: disabled
+        enabled: false
+        newPassword: 204
+        again: 204
+        ended: 204
+        signedOut: 401
+        lockOut: { status: 403, code: ERR_ACCOUNTS_SELF_LOCKOUT }
+        deleted: 204
+        gone: 404

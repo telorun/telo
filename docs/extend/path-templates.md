@@ -85,6 +85,11 @@ variable names one segment at offset 8 of "/x/{id}/{id}"`.
 - **An expression** — a whole address read from data. It is never expanded, so
   every entry of the map is unused and refused: drop the map, or write the
   template.
+- **An expression a [templated definition](templated-definitions.md) computes
+  from `self` alone** (`!cel "self.basePath + '/{role}'"`) — text by the time the
+  resource exists, so it is read as a literal template is. `telo check` judges it
+  by what each consumer wrote, at that consumer; where the consumer's value is
+  known only at start, the start judges it.
 
 An omitted map binds nothing, so it reads as `{}`: every variable of the
 template is unbound. A value that is still undecided — a reference naming
@@ -96,7 +101,7 @@ nothing the checker can read — is left alone.
 |---|---|
 | `PATH_TEMPLATE_INVALID` | The template field holds a brace that is not a whole segment, an invalid or repeated name, or a variable in an absolute URL's authority. Reported at the template field. |
 | `PATH_PARAMETER_UNBOUND` | The template reads `{name}` and the map has no entry `name`. Reported at the template field. |
-| `PATH_PARAMETER_UNUSED` | An entry of the map names no variable of the template — every entry, when the template field holds an expression. Reported at the entry. |
+| `PATH_PARAMETER_UNUSED` | An entry of the map names no variable of the template — every entry, when the template field holds an expression read as the resource runs. Reported at the entry. |
 | `PATH_PARAMS_FOR_INVALID` | The annotation is malformed (not `{ template, through? }`, `template` not a JSON Pointer), sits anywhere but on a named property declared `type: object`, names a field the holding object does not declare, or writes `through` beside a field that holds no reference (or omits it beside one that may). Reported at the kind; a dependency's at the `imports:` entry reaching it. |
 
 An address whose type comes from a library's resource input is judged at the

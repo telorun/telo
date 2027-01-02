@@ -87,6 +87,8 @@ Every control that has a size takes it as the required `size` prop and carries i
 | `Tabs` | Radix's tabs, chosen by Enter, Space or a press |
 | `Icon` | Lucide's glyphs |
 
+An option's `hint` is drawn under its label in `Select`, `MultiSelect`, `Combobox` and `Listbox`, and in the built-in option group, whose options then stand one under another. A closed `Select` or `MultiSelect` reads the labels alone.
+
 Every other control — the text boxes, dates and times, tags, file fields, ranges,
 switches, sliders and option groups — is the renderer's built-in; the theme
 styles the file field's parts all the same. The

@@ -1,14 +1,15 @@
 # The user store behaviour every backend promises, once. A run supplies `users`, an empty
 # `Identity.UserStore`; sequences run in the order of `exports` and each keeps to identifiers of its own.
+# `directory` searches within `@srch.test`, so it says nothing about the users of the others.
 kind: Telo.Library
 metadata:
   name: IdentityUserStoreSuite
   version: 1.0.0
   description: >-
     Test fixture: the user store behaviour every backend promises, run unchanged by each.
-imports: { Identity: ../../.., Crypto: ../../../../crypto, Assert: ../../../../assert }
+imports: { Identity: ../../.., Crypto: ../../../../crypto, Assert: ../../../../assert, Run: ../../../../run, Timer: ../../../../timer }
 resources: { users: { kind: Identity.UserStore, description: An empty user store. } }
-exports: { resources: [lifecycle, lookups, rehash, longIdentifiers] }
+exports: { resources: [lifecycle, lookups, rehash, directory, profiles, folding, longIdentifiers] }
 
 ---
 kind: Crypto.PasswordHash
@@ -66,6 +67,9 @@ hasher: !ref hasherOld
 kind: Identity.DeleteUser
 metadata: { name: deleteUser }
 store: !ref users
+---
+kind: Timer.Delay
+metadata: { name: pause }
 ---
 # Creating, reading, paging, renaming, disabling, changing a password and deleting. Runs first, on an empty table.
 kind: Telo.Sequence
@@ -217,6 +221,242 @@ steps:
         old: !cel "steps.oldPassword.result"
         new: !cel "steps.newPassword.result.?principal.subject.value() == steps.weak.result.subject"
       expected: { logins: [true, true], old: { refused: true, reason: mismatch }, new: true }
+---
+# Every page of one listing of the `@srch.test` users, one user a page.
+kind: Run.Loop
+metadata: { name: walk }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [by, direction]
+    properties:
+      by: { type: string, enum: [identifier, name, createdAt] }
+      direction: { type: string, enum: [ascending, descending] }
+condition: !cel "previous == null || previous.page.result.next != null"
+maxIterations: 20
+steps:
+  - name: page
+    invoke: !ref listUsers
+    inputs:
+      search: "@srch.test"
+      sort: { by: !cel "inputs.by", direction: !cel "inputs.direction" }
+      limit: 1
+      cursor: !cel "previous == null ? null : previous.page.result.next"
+  - name: seen
+    value: !cel "(previous == null ? [] : previous.seen.result) + steps.page.result.users.map(u, u.identifier.split('@')[0])"
+  - name: totals
+    value: !cel "(previous == null ? [] : previous.totals.result) + [steps.page.result.total]"
+outputs:
+  seen: !cel "steps.seen.result"
+  totals: !cel "steps.totals.result"
+---
+# Searching, the disabled filter, every sort with nameless users last, paging through ties, the count and the cursor's binding.
+kind: Telo.Sequence
+metadata: { name: directory }
+steps:
+  - { name: zed, invoke: !ref createUser, inputs: { identifier: zed@srch.test, name: Łukasz } }
+  - { name: afterZed, invoke: !ref pause, inputs: { duration: 5ms } }
+  - { name: amy, invoke: !ref createUser, inputs: { identifier: amy@srch.test, name: bob } }
+  - { name: afterAmy, invoke: !ref pause, inputs: { duration: 5ms } }
+  - { name: pct, invoke: !ref createUser, inputs: { identifier: pct@srch.test, name: '100% Sure_\' } }
+  - { name: afterPct, invoke: !ref pause, inputs: { duration: 5ms } }
+  - { name: noa, invoke: !ref createUser, inputs: { identifier: noa@srch.test } }
+  - { name: afterNoa, invoke: !ref pause, inputs: { duration: 5ms } }
+  - { name: kim, invoke: !ref createUser, inputs: { identifier: kim@srch.test, name: Bob } }
+  - { name: afterKim, invoke: !ref pause, inputs: { duration: 5ms } }
+  - { name: eve, invoke: !ref createUser, inputs: { identifier: eve@srch.test } }
+  - { name: off, invoke: !ref updateUser, inputs: { subject: !cel "steps.eve.result.subject", disabled: true } }
+  - { name: byName, invoke: !ref listUsers, inputs: { search: łuk } }
+  - { name: byNameUpper, invoke: !ref listUsers, inputs: { search: " ŁUKASZ " } }
+  - { name: withoutAccent, invoke: !ref listUsers, inputs: { search: lukasz } }
+  - { name: byIdentifier, invoke: !ref listUsers, inputs: { search: AMY@SRCH } }
+  - { name: percent, invoke: !ref listUsers, inputs: { search: "%" } }
+  - { name: underscore, invoke: !ref listUsers, inputs: { search: e_ } }
+  - { name: backslash, invoke: !ref listUsers, inputs: { search: '\' } }
+  - { name: noWildcard, invoke: !ref listUsers, inputs: { search: a_y } }
+  - { name: onlyDisabled, invoke: !ref listUsers, inputs: { search: "@srch.test", disabled: true } }
+  - { name: onlyEnabled, invoke: !ref listUsers, inputs: { search: "@srch.test", disabled: false, limit: 2 } }
+  - { name: identifierUp, invoke: !ref walk, inputs: { by: identifier, direction: ascending } }
+  - { name: identifierDown, invoke: !ref walk, inputs: { by: identifier, direction: descending } }
+  - { name: nameUp, invoke: !ref walk, inputs: { by: name, direction: ascending } }
+  - { name: nameDown, invoke: !ref walk, inputs: { by: name, direction: descending } }
+  - { name: createdUp, invoke: !ref walk, inputs: { by: createdAt, direction: ascending } }
+  - { name: createdDown, invoke: !ref walk, inputs: { by: createdAt, direction: descending } }
+  - { name: first, invoke: !ref listUsers, inputs: { search: "@srch.test", limit: 1 } }
+  - name: otherSearchAttempt
+    try:
+      - { name: otherSearchTry, invoke: !ref listUsers, inputs: { search: srch.test, limit: 1, cursor: !cel "steps.first.result.next" } }
+      - { name: otherSearchUnreachable, value: no error }
+    catch:
+      - { name: otherSearch, value: !cel "error.code" }
+  - name: otherFilterAttempt
+    try:
+      - { name: otherFilterTry, invoke: !ref listUsers, inputs: { search: "@srch.test", disabled: false, limit: 1, cursor: !cel "steps.first.result.next" } }
+      - { name: otherFilterUnreachable, value: no error }
+    catch:
+      - { name: otherFilter, value: !cel "error.code" }
+  - name: otherSortAttempt
+    try:
+      - { name: otherSortTry, invoke: !ref listUsers, inputs: { search: "@srch.test", sort: { by: name }, limit: 1, cursor: !cel "steps.first.result.next" } }
+      - { name: otherSortUnreachable, value: no error }
+    catch:
+      - { name: otherSort, value: !cel "error.code" }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        search:
+          byName: !cel "steps.byName.result.users.map(u, u.name)"
+          byNameUpper: !cel "steps.byNameUpper.result.users.map(u, u.name)"
+          withoutAccent: !cel "steps.withoutAccent.result.total"
+          byIdentifier: !cel "steps.byIdentifier.result.users.map(u, u.identifier)"
+          percent: !cel "steps.percent.result.users.map(u, u.identifier)"
+          underscore: !cel "steps.underscore.result.users.map(u, u.identifier)"
+          backslash: !cel "steps.backslash.result.users.map(u, u.identifier)"
+          noWildcard: !cel "steps.noWildcard.result.total"
+        disabled:
+          only: !cel "steps.onlyDisabled.result.users.map(u, u.identifier)"
+          enabled: !cel "steps.onlyEnabled.result.users.map(u, u.identifier)"
+          enabledTotal: !cel "steps.onlyEnabled.result.total"
+        sorts:
+          identifierUp: !cel "steps.identifierUp.result.seen"
+          identifierDown: !cel "steps.identifierDown.result.seen"
+          nameUp: !cel "steps.nameUp.result.seen"
+          nameDown: !cel "steps.nameDown.result.seen"
+          createdUp: !cel "steps.createdUp.result.seen"
+          createdDown: !cel "steps.createdDown.result.seen"
+        totals: !cel "steps.nameUp.result.totals"
+        refused: !cel "[steps.otherSearch.result, steps.otherFilter.result, steps.otherSort.result]"
+      expected:
+        search:
+          byName: [Łukasz]
+          byNameUpper: [Łukasz]
+          withoutAccent: 0
+          byIdentifier: [amy@srch.test]
+          percent: [pct@srch.test]
+          underscore: [pct@srch.test]
+          backslash: [pct@srch.test]
+          noWildcard: 0
+        disabled:
+          only: [eve@srch.test]
+          enabled: [amy@srch.test, kim@srch.test]
+          enabledTotal: 5
+        sorts:
+          identifierUp: [amy, eve, kim, noa, pct, zed]
+          identifierDown: [zed, pct, noa, kim, eve, amy]
+          nameUp: [pct, amy, kim, zed, eve, noa]
+          nameDown: [zed, kim, amy, pct, noa, eve]
+          createdUp: [zed, amy, pct, noa, kim, eve]
+          createdDown: [eve, kim, noa, pct, amy, zed]
+        totals: [6, 6, 6, 6, 6, 6]
+        refused: [ERR_IDENTITY_CURSOR_INVALID, ERR_IDENTITY_CURSOR_INVALID, ERR_IDENTITY_CURSOR_INVALID]
+---
+# The name and the proof of an identifier: written, left, cleared and lost to a rename.
+kind: Telo.Sequence
+metadata: { name: profiles }
+steps:
+  - name: created
+    invoke: !ref createUser
+    inputs: { identifier: profile@example.com, name: Pat, emailVerifiedAt: !cel "timestamp('2027-01-04T09:12:00Z')", claims: { team: ops } }
+  - { name: untouched, invoke: !ref updateUser, inputs: { subject: !cel "steps.created.result.subject", claims: null } }
+  - { name: recased, invoke: !ref updateUser, inputs: { subject: !cel "steps.created.result.subject", identifier: PROFILE@example.com } }
+  - { name: renamed, invoke: !ref updateUser, inputs: { subject: !cel "steps.created.result.subject", identifier: profile.two@example.com } }
+  - name: renamedProven
+    invoke: !ref updateUser
+    inputs: { subject: !cel "steps.created.result.subject", identifier: profile.three@example.com, emailVerifiedAt: !cel "timestamp('2027-02-05T10:00:00Z')" }
+  - { name: unproven, invoke: !ref updateUser, inputs: { subject: !cel "steps.created.result.subject", emailVerifiedAt: null } }
+  - { name: named, invoke: !ref updateUser, inputs: { subject: !cel "steps.created.result.subject", name: Sam Ström } }
+  - { name: found, invoke: !ref listUsers, inputs: { search: STRÖM } }
+  - { name: emptied, invoke: !ref updateUser, inputs: { subject: !cel "steps.created.result.subject", name: "" } }
+  - { name: renamedBack, invoke: !ref updateUser, inputs: { subject: !cel "steps.created.result.subject", name: Sam Ström } }
+  - { name: cleared, invoke: !ref updateUser, inputs: { subject: !cel "steps.created.result.subject", name: null } }
+  - { name: gone, invoke: !ref listUsers, inputs: { search: ström } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "[steps.created.result.name, steps.created.result.emailVerifiedAt == timestamp('2027-01-04T09:12:00Z')]"
+        untouched: !cel "[steps.untouched.result.name, steps.untouched.result.emailVerifiedAt == steps.created.result.emailVerifiedAt, steps.untouched.result.claims == {'team': 'ops'}]"
+        recased: !cel "steps.recased.result.emailVerifiedAt == steps.created.result.emailVerifiedAt"
+        renamed: !cel "[steps.renamed.result.name, steps.renamed.result.emailVerifiedAt == null]"
+        renamedProven: !cel "steps.renamedProven.result.emailVerifiedAt == timestamp('2027-02-05T10:00:00Z')"
+        unproven: !cel "steps.unproven.result.emailVerifiedAt == null"
+        found: !cel "steps.found.result.users.map(u, u.name)"
+        cleared: !cel "[steps.emptied.result.name == null, steps.renamedBack.result.name == null, steps.cleared.result.name == null]"
+        gone: !cel "steps.gone.result.total"
+      expected:
+        created: [Pat, true]
+        untouched: [Pat, true, true]
+        recased: true
+        renamed: [Pat, true]
+        renamedProven: true
+        unproven: true
+        found: [Sam Ström]
+        cleared: [true, false, true]
+        gone: 0
+---
+# Search ignores case in every alphabet, in a name and in the identifier of a user who has none, while
+# identifiers that differ as addresses stay two users. Runs after `directory`, whose `zed` is a Łukasz too.
+kind: Telo.Sequence
+metadata: { name: folding }
+steps:
+  - { name: odosNamed, invoke: !ref createUser, inputs: { identifier: odos@name.fold, name: ΟΔΟΣ } }
+  - { name: odosNameless, invoke: !ref createUser, inputs: { identifier: ΟΔΟΣ@id.fold } }
+  - { name: odosimoNamed, invoke: !ref createUser, inputs: { identifier: odosimo@name.fold, name: ΟΔΟΣΗΜΟ } }
+  - { name: odosimoNameless, invoke: !ref createUser, inputs: { identifier: ΟΔΟΣΗΜΟ@id.fold } }
+  - { name: strasseNamed, invoke: !ref createUser, inputs: { identifier: strasse@name.fold, name: Straße } }
+  - { name: strasseNameless, invoke: !ref createUser, inputs: { identifier: Straße@id.fold } }
+  - { name: capitalNamed, invoke: !ref createUser, inputs: { identifier: capital@name.fold, name: STRAẞE } }
+  - { name: capitalNameless, invoke: !ref createUser, inputs: { identifier: STRAẞE.capital@id.fold } }
+  - { name: ibrahimNamed, invoke: !ref createUser, inputs: { identifier: ibrahim@name.fold, name: İbrahim } }
+  - { name: ibrahimNameless, invoke: !ref createUser, inputs: { identifier: İbrahim@id.fold } }
+  - { name: isikNamed, invoke: !ref createUser, inputs: { identifier: isik@name.fold, name: ışık } }
+  - { name: isikNameless, invoke: !ref createUser, inputs: { identifier: ışık@id.fold } }
+  - { name: lukaszNamed, invoke: !ref createUser, inputs: { identifier: lukasz@name.fold, name: Łukasz } }
+  - { name: lukaszNameless, invoke: !ref createUser, inputs: { identifier: Łukasz@id.fold } }
+  - { name: odosFound, invoke: !ref listUsers, inputs: { search: οδοσ } }
+  - { name: odosUpperFound, invoke: !ref listUsers, inputs: { search: ΟΔΟΣ } }
+  - { name: strasseFound, invoke: !ref listUsers, inputs: { search: strasse } }
+  - { name: sharpFound, invoke: !ref listUsers, inputs: { search: STRAẞE } }
+  - { name: ibrahimFound, invoke: !ref listUsers, inputs: { search: ibrahim } }
+  - { name: isikFound, invoke: !ref listUsers, inputs: { search: IŞIK } }
+  - { name: lukFound, invoke: !ref listUsers, inputs: { search: łuk } }
+  - { name: plainFound, invoke: !ref listUsers, inputs: { search: luk } }
+  - { name: sharpUser, invoke: !ref createUser, inputs: { identifier: straße@two.fold, password: sharp-pass } }
+  - { name: doubleUser, invoke: !ref createUser, inputs: { identifier: strasse@two.fold, password: double-pass } }
+  - { name: twoBySharp, invoke: !ref listUsers, inputs: { search: straße@two } }
+  - { name: twoByDouble, invoke: !ref listUsers, inputs: { search: STRASSE@TWO } }
+  - { name: sharpLogin, invoke: !ref verifier, inputs: { identifier: STRAẞE@two.fold, password: sharp-pass } }
+  - { name: doubleLogin, invoke: !ref verifier, inputs: { identifier: STRASSE@two.fold, password: double-pass } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        search:
+          odos: !cel "sort(steps.odosFound.result.users.map(u, u.identifier))"
+          odosUpper: !cel "sort(steps.odosUpperFound.result.users.map(u, u.identifier))"
+          strasse: !cel "sort(steps.strasseFound.result.users.map(u, u.identifier))"
+          sharp: !cel "sort(steps.sharpFound.result.users.map(u, u.identifier))"
+          ibrahim: !cel "sort(steps.ibrahimFound.result.users.map(u, u.identifier))"
+          isik: !cel "sort(steps.isikFound.result.users.map(u, u.identifier))"
+          luk: !cel "sort(steps.lukFound.result.users.map(u, u.identifier))"
+          plain: !cel "sort(steps.plainFound.result.users.map(u, u.identifier))"
+        two: !cel "[sort(steps.twoBySharp.result.users.map(u, u.identifier)), sort(steps.twoByDouble.result.users.map(u, u.identifier))]"
+        logins: !cel "[steps.sharpLogin.result.?principal.subject.value() == steps.sharpUser.result.subject, steps.doubleLogin.result.?principal.subject.value() == steps.doubleUser.result.subject]"
+      expected:
+        search:
+          odos: [odosimo@name.fold, odos@name.fold, οδος@id.fold, οδοσημο@id.fold]
+          odosUpper: [odosimo@name.fold, odos@name.fold, οδος@id.fold, οδοσημο@id.fold]
+          strasse: &strasse [capital@name.fold, strasse@name.fold, strasse@two.fold, straße.capital@id.fold, straße@id.fold, straße@two.fold]
+          sharp: *strasse
+          ibrahim: [ibrahim@name.fold, i̇brahim@id.fold]
+          isik: [isik@name.fold, ışık@id.fold]
+          luk: [lukasz@name.fold, zed@srch.test, łukasz@id.fold]
+          plain: [lukasz@name.fold]
+        two: [[strasse@two.fold, straße@two.fold], [strasse@two.fold, straße@two.fold]]
+        logins: [true, true]
 ---
 # An identifier whose normal form is longer than the text typed (NFKC expands it) is a tail a listing pages past. Runs last.
 kind: Telo.Sequence

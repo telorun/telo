@@ -1,0 +1,30 @@
+units:
+  analyzer: Fixed
+  kernel: Fixed
+body: >-
+  A library's template decides its choices, and is checked, by what its consumer and its
+  importer wrote, in `telo check` and at start.
+
+
+  - `!if`, `!switch` and `!for-each` decide on a resource the importer supplies, and
+  inside a template another template of the library holds.
+
+  - `BRANCH_UNDECIDABLE` is reported by `telo check` where a nested template is handed
+  another module's export, which only the start refused.
+
+  - `has(a.b)` answers for a secret as `'b' in a` does.
+
+  - A path a template computes from `self` alone is checked against `pathParams` as its
+  text, no longer refused as `PATH_PARAMETER_UNUSED`.
+
+  - A text in any branch of a library's template is never `MESSAGE_TEXT_UNUSED`, and
+  `MESSAGE_TRANSLATION_MISSING` names it when no catalog translates it.
+
+  - A resource written inline and handed to several entries by a template is no longer
+  reported as a duplicate of itself.
+
+  - `RESOURCE_RULE_SKIPPED` and `REFERRER_RULE_SKIPPED` name the value where the
+  manifest writes it, no longer as `self.…`
+
+  - `BRANCH_UNDECIDABLE` is reported at each import of a library whose binding leaves a
+  choice open, not at one of them

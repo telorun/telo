@@ -1,0 +1,17 @@
+# The built-in mails in Chinese.
+kind: Self.Translations
+metadata: { name: chineseTranslations }
+lang: zh
+messages:
+  signUpSubject: "请确认您在 {$host} 的邮箱地址"
+  signUpText: "请打开此链接完成注册： {$link} — 如果这不是您本人的操作，请忽略此邮件。"
+  accountExistsSubject: "您在 {$host} 已有账户"
+  accountExistsText: "有人（很可能是您本人）尝试用此邮箱注册。该邮箱已有账户。请在此登录： {$link}"
+  invitationSubject: "邀请您加入 {$host}"
+  invitationText: "请打开此链接接受邀请： {$link}"
+  passwordResetSubject: "为 {$host} 设置新密码"
+  passwordResetText: "请打开此链接设置新密码： {$link} — 如果这不是您本人的操作，请忽略此邮件。您的密码没有更改。"
+  emailChangeSubject: "请确认您在 {$host} 的新邮箱地址"
+  emailChangeText: "打开此链接后，您将使用此邮箱登录： {$link} — 如果这不是您本人的操作，请忽略此邮件。"
+  emailChangedSubject: "您在 {$host} 的邮箱地址已更改"
+  emailChangedText: "您在 {$host} 的账户现在使用另一个邮箱登录，此邮箱已无法再用于登录。如果这不是您本人的操作，您的账户可能已被他人控制：请联系 {$host} 的运营方。"

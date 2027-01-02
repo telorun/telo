@@ -274,6 +274,8 @@ messages:
   entryValue: "值"
   addEntry: "添加条目"
   removeEntry: "移除条目"
+  showPassword: "显示密码"
+  hidePassword: "隐藏密码"
   duplicateKey: "另一个条目使用了此键"
   emptyKey: "需要填写键"
   moveEntryUp: "上移"

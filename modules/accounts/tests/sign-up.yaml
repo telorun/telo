@@ -1,0 +1,178 @@
+kind: Telo.Application
+metadata:
+  name: AccountsSignUpTest
+  version: 1.0.0
+  description: |
+    Signing up with a username, and with an address through its mailed link: who is admitted,
+    what a taken name and a used link answer, that an address with an account is answered like
+    any other and told by mail, and that invalid input spends no link and makes no hash.
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  Identity: ../../identity
+  Assert: ../../assert
+targets: [!ref usernames, !ref addresses, !ref refusedInputs]
+---
+kind: Accounts.SignUp
+metadata: { name: signUp }
+realm: !ref Wired.realm
+---
+kind: Accounts.RequestSignUp
+metadata: { name: requestSignUp }
+realm: !ref Wired.realm
+---
+kind: Accounts.CompleteSignUp
+metadata: { name: completeSignUp }
+realm: !ref Wired.realm
+---
+kind: Identity.GetUser
+metadata: { name: getUser }
+store: !ref Wired.users
+---
+kind: Accounts.Realm
+metadata: { name: addressesOnly }
+name: addresses-only
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: !ref Wired.records
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+signUp: { admit: !cel "email != null" }
+---
+kind: Telo.Sequence
+metadata: { name: usernames }
+steps:
+  - { name: created, invoke: !ref signUp, inputs: { username: " Grace ", password: a long password } }
+  - { name: user, invoke: !ref getUser, inputs: { subject: !cel "steps.created.result.?subject.orValue('')" } }
+  - { name: taken, invoke: !ref signUp, inputs: { username: GRACE, password: a long password } }
+  - name: notAdmitted
+    invoke: { kind: Accounts.SignUp, realm: !ref addressesOnly }
+    inputs: { username: heidi, password: a much longer password }
+  - { name: signedIn, invoke: !ref Wired.attempt, inputs: { identifier: grace, password: a long password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        identifier: !cel "steps.user.result.identifier"
+        proven: !cel "steps.user.result.emailVerifiedAt != null"
+        taken: !cel "steps.taken.result"
+        notAdmitted: !cel "steps.notAdmitted.result"
+        signedIn: !cel "steps.signedIn.result.ended"
+      expected:
+        identifier: grace
+        proven: false
+        taken: { signedIn: false, reason: usernameTaken }
+        notAdmitted: { signedIn: false, reason: notAdmitted }
+        signedIn: signedIn
+---
+kind: Telo.Sequence
+metadata: { name: addresses }
+steps:
+  - { name: requested, invoke: !ref requestSignUp, inputs: { email: Ivan@Acme.example } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: ivan@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: blocked, invoke: !ref requestSignUp, inputs: { email: eve@Blocked.example } }
+
+  # A password that is too short leaves the link working.
+  - name: short
+    try:
+      - { name: shortTry, invoke: !ref completeSignUp, inputs: { token: !cel "steps.mail.result.token", password: 11 letters. } }
+      - { name: accepted, throw: { code: TEST_FAILED, message: a short password was taken } }
+    catch:
+      - { name: shortFailure, value: { code: !cel "error.code", data: !cel "error.data" } }
+  - { name: completed, invoke: !ref completeSignUp, inputs: { token: !cel "steps.mail.result.token", password: a long password, name: Ivan } }
+  - { name: user, invoke: !ref getUser, inputs: { subject: !cel "steps.completed.result.?subject.orValue('')" } }
+  - { name: usedAgain, invoke: !ref completeSignUp, inputs: { token: !cel "steps.mail.result.token", password: a long password } }
+
+  # An address with an account is answered like the first and told by mail, at most once a minute.
+  - { name: owner, invoke: !ref Wired.seed, inputs: { identifier: judy@acme.example, name: Judy, password: a long password } }
+  - { name: known, invoke: !ref requestSignUp, inputs: { email: judy@acme.example } }
+  - { name: notice, invoke: !ref Wired.mailed, inputs: { to: judy@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: knownAgain, invoke: !ref requestSignUp, inputs: { email: judy@acme.example } }
+
+  # Somebody took the address while its link was on the way.
+  - { name: requestedLate, invoke: !ref requestSignUp, inputs: { email: kim@acme.example } }
+  - { name: lateMail, invoke: !ref Wired.mailed, inputs: { to: kim@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: kim, invoke: !ref Wired.seed, inputs: { identifier: kim@acme.example, password: somebody else's } }
+  - { name: late, invoke: !ref completeSignUp, inputs: { token: !cel "steps.lateMail.result.token", password: a long password } }
+  # The second request for judy made no link, so its mail would be in the box before this one's.
+  - { name: noticeCount, invoke: !ref Wired.mailed, inputs: { to: judy@acme.example } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        requested: !cel "steps.requested.result"
+        mail: [!cel "steps.mail.result.subject", !cel "replace(steps.mail.result.text, steps.mail.result.token, '<token>')"]
+        blocked: !cel "steps.blocked.result"
+        short: !cel "steps.shortFailure.result"
+        completed: !cel "steps.completed.result.signedIn"
+        user: { identifier: !cel "steps.user.result.identifier", name: !cel "steps.user.result.name", proven: !cel "steps.user.result.emailVerifiedAt != null" }
+        usedAgain: !cel "steps.usedAgain.result"
+        known: !cel "steps.known.result"
+        knownAgain: !cel "steps.knownAgain.result"
+        notice: [!cel "steps.notice.result.subject", !cel "steps.notice.result.text"]
+        noticeCount: !cel "steps.noticeCount.result.count"
+        late: !cel "steps.late.result"
+      expected:
+        requested: { accepted: true }
+        mail: [Confirm your address for desk.example, "Open this link to finish signing up: https://desk.example/sign-in/sign-up/<token> — If you did not ask for this, ignore this mail."]
+        blocked: { accepted: false, reason: notAdmitted }
+        short: { code: ERR_INPUT_INVALID, data: { issues: [{ pointer: /password, keyword: minLength, params: { limit: 12 } }] } }
+        completed: true
+        user: { identifier: ivan@acme.example, name: Ivan, proven: true }
+        usedAgain: { signedIn: false, reason: linkInvalid }
+        known: { accepted: true }
+        knownAgain: { accepted: true }
+        notice: [You already have an account at desk.example, "Somebody, probably you, tried to sign up with this address. It already has an account. Sign in here: https://desk.example/sign-in"]
+        noticeCount: 1
+        late: { signedIn: false, reason: linkInvalid }
+---
+# The finding about a username nobody may choose.
+kind: Telo.Sequence
+metadata: { name: refusedInput }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [username], properties: { username: { type: string } } }
+steps:
+  - name: refusal
+    try:
+      - { name: try, invoke: !ref signUp, inputs: { username: !cel "inputs.username", password: a long password } }
+      - { name: accepted, throw: { code: NOT_REFUSED, message: the username was taken } }
+    catch:
+      - { name: failure, value: { code: !cel "error.code", issues: !cel "error.data.issues.map(i, [i.pointer, i.keyword])" } }
+outputs: { failure: !cel "steps.failure.result" }
+---
+kind: Telo.Sequence
+metadata: { name: refusedInputs }
+steps:
+  - { name: address, invoke: !ref refusedInput, inputs: { username: ivan@acme.example } }
+  # Another character that an identifier's normal form reads as `@`.
+  - { name: wideAt, invoke: !ref refusedInput, inputs: { username: "ivan\uFF20acme.example" } }
+  - { name: blank, invoke: !ref refusedInput, inputs: { username: "  " } }
+  - { name: control, invoke: !ref refusedInput, inputs: { username: "gr\u0000ce" } }
+  - { name: long, invoke: !ref refusedInput, inputs: { username: !cel "join(range(257).map(i, 'x'), '')" } }
+  - name: noAddress
+    try:
+      - { name: noAddressTry, invoke: !ref requestSignUp, inputs: { email: not an address } }
+      - { name: noAddressAccepted, throw: { code: NOT_REFUSED, message: no address was taken } }
+    catch:
+      - { name: noAddressFailure, value: !cel "error.data.issues.map(i, [i.pointer, i.keyword])" }
+  # A password bcrypt cannot take would fail the hash, so an answer shows that none was made.
+  - { name: madeUp, invoke: !ref completeSignUp, inputs: { token: made-up, password: !cel "join(range(80).map(i, 'x'), '')" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        address: !cel "steps.address.result.failure"
+        wideAt: !cel "steps.wideAt.result.failure"
+        blank: !cel "steps.blank.result.failure"
+        control: !cel "steps.control.result.failure"
+        long: !cel "steps.long.result.failure"
+        noAddress: !cel "steps.noAddressFailure.result"
+        madeUp: !cel "steps.madeUp.result"
+      expected:
+        address: { code: ERR_INPUT_INVALID, issues: [[/username, pattern]] }
+        wideAt: { code: ERR_INPUT_INVALID, issues: [[/username, pattern]] }
+        blank: { code: ERR_INPUT_INVALID, issues: [[/username, pattern]] }
+        control: { code: ERR_INPUT_INVALID, issues: [[/username, pattern]] }
+        long: { code: ERR_INPUT_INVALID, issues: [[/username, maxLength]] }
+        noAddress: [[/email, format]]
+        madeUp: { signedIn: false, reason: linkInvalid }

@@ -1,0 +1,12 @@
+# One claim, written inline: the copies the template's entries hold of it are that claim.
+kind: Telo.Application
+metadata: { name: CoReferrerCopies }
+imports: { Co: ../kinds, Copies: ./library }
+---
+kind: Co.Bucket
+metadata: { name: shared }
+---
+kind: Copies.Pair
+metadata: { name: only }
+claim: { kind: Co.Claim, bucket: !ref shared, name: main }
+third: true

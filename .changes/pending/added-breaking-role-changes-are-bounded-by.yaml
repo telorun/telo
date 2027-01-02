@@ -1,0 +1,21 @@
+units:
+  modules/authz: Added
+  modules/authz-sqlite: Added
+  modules/authz-postgres: Added
+body: >-
+  Breaking: role changes are bounded by what the caller holds, and the roles a caller
+  may assign can be listed.
+
+
+  - Unassign and DeleteRole require policy and the input by; add both to every use.
+
+  - UpdateRole with permissions requires by to hold those taken out too, else
+  ERR_AUTHZ_PERMISSION_NOT_HELD.
+
+  - CreateRole answers ERR_AUTHZ_ROLE_EXISTS for a name any role lookup of its policy
+  holds, declared or stored.
+
+  - Authz.ListAssignableRoles takes policy and { by } and answers each assignable role's
+  name and description.
+
+  - A custom role lookup replaces declaredGrants() with declaredRoles().

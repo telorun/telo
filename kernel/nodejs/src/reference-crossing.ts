@@ -160,10 +160,11 @@ export function isPlainMapping(value: unknown): value is Record<string, unknown>
 }
 
 /** A value a crossing ended at, and the declaration holding it — undefined for
- *  a value the root itself holds. */
+ *  a value the root itself holds — at `keys`. */
 export interface Crossed {
   readonly value: unknown;
   readonly writer: unknown;
+  readonly keys: readonly (string | number)[];
 }
 
 /**
@@ -184,6 +185,7 @@ export function crossReferences(
   writer?: unknown,
 ): Crossed | undefined {
   let cur: unknown = root;
+  let within: (string | number)[] = [];
   for (const key of keys) {
     if (isNeedFulfilment(cur)) return undefined;
     let data = cur;
@@ -194,19 +196,22 @@ export function crossReferences(
       const declaration = scope.resolveDeclaredManifest?.(reference.name, reference.alias);
       if (!declaration) return undefined;
       writer = declaration;
+      within = [];
       data = readDeclaration(declaration);
     } else {
       const declaration = instanceDeclaration(cur);
       if (declaration) {
         writer = declaration;
+        within = [];
         data = readDeclaration(declaration);
       }
     }
+    within.push(key);
     if (Array.isArray(data)) cur = typeof key === "number" && Number.isInteger(key) ? data[key] : undefined;
     else cur = isPlainMapping(data) && Object.hasOwn(data, key) ? data[key] : undefined;
     if (cur === undefined) return undefined;
   }
-  return { value: cur, writer };
+  return { value: cur, writer, keys: within };
 }
 
 /**

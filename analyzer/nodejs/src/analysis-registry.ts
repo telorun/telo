@@ -6,6 +6,7 @@ import { readCelEnvironment, type CelEnvironmentShape } from "./cel-environment-
 import { isRosterEntry, rolesUnder } from "./role-roster.js";
 import type { BuildModuleGraphOptions, ModuleGraphDeps } from "./module-graph.js";
 import { choiceScopeOf } from "./choice-scope.js";
+import type { InstanceInputsOf } from "./declaration-crossing.js";
 import { ManifestAnalysis } from "./manifest-analysis.js";
 import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import { isModuleKind } from "./module-kinds.js";
@@ -709,9 +710,10 @@ export class AnalysisRegistry {
    * computed, or a completion list stops being a claim about what `telo check`
    * accepts. Built per analysis, not per keystroke: the indices behind it are a
    * function of the whole manifest set. `instances` are the imported libraries'
-   * documents as a host runs them.
+   * documents as a host runs them, and `inputsOf` what it settled of their
+   * modules' inputs.
    */
-  analysisOf(manifests: ResourceManifest[], instances?: LibraryInstances): ManifestAnalysis {
+  analysisOf(manifests: ResourceManifest[], instances?: LibraryInstances, inputsOf?: InstanceInputsOf): ManifestAnalysis {
     return new ManifestAnalysis(
       manifests,
       {
@@ -724,6 +726,7 @@ export class AnalysisRegistry {
       (set, needTable) => choiceScopeOf(set, this, undefined, needTable, this.libraries.documents),
       (expanded) => this.forConfiguration(expanded),
       instances,
+      inputsOf,
     );
   }
 

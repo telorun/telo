@@ -21,6 +21,16 @@ const entry = (parts: string[]) => {
   ];
 };
 
+/** An option with a hint wraps, the hint on a line of its own under the label. */
+const hinted = (item: string) => [
+  `[data-telo-part="${item}"]:has(> [data-telo-part="option-hint"]) { flex-wrap: wrap; }`,
+  `[data-telo-part="${item}"] > [data-telo-part="option-hint"] { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }`,
+];
+
+/** A list holding hints is as wide as its anchor, or twelve controls, never the longest hint. */
+const hintedList = (content: string) =>
+  `[data-telo-part="${content}"]:has([data-telo-part="option-hint"]) { max-width: min(max(var(--ui-react-control-anchor-width, 0px), calc(var(--ui-react-control-height) * 12)), calc(100vw - calc(var(--ui-react-control-height) * 0.5))); }`;
+
 const choiceList = [
   ':is([data-telo-part="select"], [data-telo-part="filter-select"], [data-telo-part="select-item"]) [data-telo-part="icon"] { flex: none; pointer-events: none; }',
   '[data-telo-part="select"] { width: 100%; }',
@@ -31,6 +41,8 @@ const choiceList = [
   '[data-telo-part="select-content"] { box-sizing: border-box; z-index: 50; overflow-x: hidden; overflow-y: auto; min-width: max(calc(var(--ui-react-control-height) * 4.5), var(--ui-react-control-anchor-width, 0px)); max-height: var(--ui-react-control-available-height, 100vh); transform-origin: var(--ui-react-control-origin); }',
   '[data-telo-part="select-item"] { position: relative; display: flex; align-items: center; cursor: default; user-select: none; }',
   '[data-telo-part="select-item"] [data-telo-part="icon"] { position: absolute; }',
+  ...hinted("select-item"),
+  hintedList("select-content"),
 ];
 
 const overlay = '[data-telo-part="surface-overlay"] { position: fixed; inset: 0; z-index: 50; }';
@@ -40,6 +52,7 @@ const centred = (surface: string, width: string) =>
 
 export const CONTROL_MECHANICS: Readonly<Partial<Record<ControlName, string>>> = {
   TextInput: layer(entry(["input", "filter-input", "picker-search", "range-search"]).concat('[data-telo-part="picker-search"], [data-telo-part="range-search"] { width: 100%; }')),
+  PasswordInput: layer(entry(["input", "filter-input"])),
   NumberInput: layer(entry(["input", "filter-input"])),
   TextArea: layer(['[data-telo-part="textarea"] { box-sizing: border-box; min-width: 0; width: 100%; }']),
   DateInput: layer(entry(["input", "filter-input"])),
@@ -108,11 +121,16 @@ export const CONTROL_MECHANICS: Readonly<Partial<Record<ControlName, string>>> =
   OptionGroup: layer([
     ':is([data-telo-part="options"], [data-telo-part="filter-options"], [data-telo-part="filters-presets"]) { display: inline-flex; flex-wrap: wrap; align-items: center; }',
     ':is([data-telo-part="options"], [data-telo-part="filters-presets"]) { align-self: flex-start; }',
+    "/* Options with a hint stand one under another and wrap, also under a theme that styles no hint. */",
+    ':is([data-telo-part="options"], [data-telo-part="filter-options"]):has([data-telo-part="option-hint"]) { flex-direction: column; align-items: stretch; }',
+    ':is([data-telo-part="option"], [data-telo-part="filter-option"]):has(> [data-telo-part="option-hint"]) { flex-wrap: wrap; min-height: fit-content; }',
+    ':is([data-telo-part="option"], [data-telo-part="filter-option"]) > [data-telo-part="option-hint"] { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }',
   ]),
   Listbox: layer([
     "/* The list scrolls on its own, which is what reads the next page at its end. */",
     '[data-telo-part="picker-list"] { list-style: none; margin: 0; padding: 0; max-height: min(calc(var(--ui-react-control-height) * 10), 60vh); overflow-y: auto; }',
     '[data-telo-part="picker-option"] { display: flex; align-items: baseline; cursor: default; user-select: none; }',
+    ...hinted("picker-option"),
   ]),
   Select: layer(choiceList),
   MultiSelect: layer(choiceList),
@@ -122,6 +140,8 @@ export const CONTROL_MECHANICS: Readonly<Partial<Record<ControlName, string>>> =
     '[data-telo-part="combobox-content"] { box-sizing: border-box; z-index: 50; overflow-x: hidden; overflow-y: auto; min-width: max(calc(var(--ui-react-control-height) * 6), var(--ui-react-control-anchor-width, 0px)); max-height: var(--ui-react-control-available-height, 100vh); transform-origin: var(--ui-react-control-origin); }',
     '[data-telo-part="combobox-item"] { position: relative; display: flex; align-items: center; cursor: default; user-select: none; }',
     '[data-telo-part="combobox-item"] [data-telo-part="icon"] { position: absolute; flex: none; pointer-events: none; }',
+    ...hinted("combobox-item"),
+    hintedList("combobox-content"),
   ]),
   Dialog: layer([
     overlay,

@@ -16,6 +16,8 @@ targets:
   - !ref Suite.lifecycle
   - !ref Suite.lookups
   - !ref Suite.rehash
+  - !ref Suite.directory
+  - !ref Suite.profiles
   - !ref Suite.longIdentifiers
 ---
 kind: Identity.MemoryUserStore

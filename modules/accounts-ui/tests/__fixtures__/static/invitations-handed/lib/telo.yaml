@@ -1,0 +1,12 @@
+# The ready invitation pages declared by a library, over the API its importer hands it.
+kind: Telo.Library
+metadata: { name: InvitationMount, version: 1.0.0, description: The invitation pages over the user API it is handed. }
+lang: en
+imports: { AccountsUi: ../../../../.. }
+resources: { api: { kind: AccountsUi.UserAdminApi, description: The user API. } }
+exports: { resources: [pages] }
+---
+kind: AccountsUi.InvitationManager
+metadata: { name: pages }
+api: !ref api
+basePath: /api/users

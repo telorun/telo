@@ -6,6 +6,16 @@ targets: [!ref seq]
 kind: Stores.Assignments
 metadata: { name: assignments }
 ---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions: { notes.read: {} }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref catalog
+roles: [{ kind: Authz.DeclaredRoles, roles: { admin: { permissions: [notes.read] } } }]
+assignments: [!ref assignments]
+---
 kind: Telo.Sequence
 metadata: { name: seq }
 steps:
@@ -13,5 +23,5 @@ steps:
     invoke: { kind: Authz.ListAssignments, store: !ref assignments }
     inputs: { subject: alice }
   - name: emptyIssuer
-    invoke: { kind: Authz.Unassign, store: !ref assignments }
-    inputs: { issuer: "", subject: alice, role: admin }
+    invoke: { kind: Authz.Unassign, store: !ref assignments, policy: !ref rbac }
+    inputs: { issuer: "", subject: alice, role: admin, by: { issuer: null, subject: root } }

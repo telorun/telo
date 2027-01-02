@@ -510,7 +510,7 @@ ANTHROPIC_API_KEY='your-secret-value' telo https://raw.githubusercontent.com/tel
 
 ## Security
 
-Who is calling: sign-in with sessions, and an API guarded by tokens and keys.
+Who is calling: sign-in with sessions, passwords and user management, and an API guarded by tokens and keys.
 
 ### I want users to sign in and keep their own notes
 
@@ -533,6 +533,33 @@ telo https://raw.githubusercontent.com/telorun/telo/stable/examples/sign-in/telo
 - [SignInKeepsNotesApartTest](./sign-in/tests/keeps-notes-apart.yaml) — Runs `examples/sign-in` twice over one database, one signing in `alice` and one `bob`. Alice writes, lists, edits and deletes a note; bob can neither read, edit, delete nor list it, and a caller with no session is answered 401.
 - [SignInPublicSiteTest](./sign-in/tests/public-site.yaml) — Runs `examples/sign-in` with a public `site` and `provider` supplied, reached over plain http. Sign-in sends the browser to the provider's public address and returns it to the site's address with a `Secure` state cookie when the page is opened at the site's host, and to the host it used otherwise.
 - [SignInTest](./sign-in/tests/signs-in.yaml) — Runs `examples/sign-in` unmodified with the stand-in identity provider it starts itself, once with the provider returning the code in the redirect's query and once as a form POST, and once reached through `localhost`. A client plays the browser: sign-in through the provider ends with the session naming the user, which the home page reads, even beside a stale state cookie a browser still holds; a returned state that is not the browser's, and a replayed return, are refused.
+
+### I want people to sign in with a password and an administrator to manage them
+
+Labels: `Transport` · `Storage`
+
+People sign in with a password and an administrator manages them: sign-up and
+invitations by mail, forgotten passwords, address changes, a list of users
+that can be disabled or signed out, and roles that say who may do what. The
+screens and their API come ready; users, sessions and roles live in SQLite.
+
+```sh title="user-accounts/telo.yaml"
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/user-accounts/telo.yaml
+```
+
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fuser-accounts%2Ftelo.yaml) · [View `user-accounts/telo.yaml` on GitHub →](./user-accounts/telo.yaml) · [Read the walkthrough →](./user-accounts/README.md)
+
+**Tests** — each test is an application of its own:
+
+- [GivesRoles](./user-accounts/tests/gives-roles.yaml) — A support role manages people but not an administrator, and a role created on the screen is given and taken away.
+- [InvitesPeople](./user-accounts/tests/invites-people.yaml) — Somebody invited is listed as an invitation and not as a user until they accept, and a revoked invitation's link stops working.
+- [ManagesPeople](./user-accounts/tests/manages-people.yaml) — An administrator creates, finds, disables, signs out and deletes people, and cannot lock themselves out.
+- [PeopleGetAccounts](./user-accounts/tests/people-get-accounts.yaml) — People sign up, set a forgotten password and change their address, each by the link mailed to the app's mailbox.
+- [RefusesAPublicAddressWithoutAMailServer](./user-accounts/tests/refuses-a-public-address-without-a-mail-server.yaml) — Given a public address and no mail server, the app refuses to start rather than open its mailbox to everyone; with a mail server, the same address starts and serves.
+- [RefusesAPublicAddressWithoutASetupToken](./user-accounts/tests/refuses-a-public-address-without-a-setup-token.yaml) — Given a public address and no setup token, the app refuses to start rather than let the first visitor become its administrator; with a token, the same address starts and serves.
+- [SendsThroughAMailServer](./user-accounts/tests/sends-through-a-mail-server.yaml) — With a mail server given, the app keeps no mail and its mailbox stays shut.
+- [SetsThePasswordPolicy](./user-accounts/tests/sets-the-password-policy.yaml) — The least length and the required kinds of character an operator sets are what the app answers to its forms and holds a new password to; left alone, it asks for 15 characters of any kind.
+- [SetsUpTheFirstAdministrator](./user-accounts/tests/sets-up-the-first-administrator.yaml) — The first visitor makes the first administrator, once, and with a setup token set only whoever presents it does. The screens that are wired are served, and the navigation bar is drawn only for somebody signed in.
 
 ### I want a microservice that accepts both access tokens and API keys
 

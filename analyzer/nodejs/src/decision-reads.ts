@@ -53,8 +53,9 @@ export type DecisionRead =
   /** A read nothing before boot can know: a resource's published state, a
    *  port, a request, an input read past a projection. `through` is the plain
    *  chain holding all it takes — for one past an optional member or an index,
-   *  up to the name that is written (`self.?debug` through `self.debug`). */
-  | { readonly class: "open"; readonly chain: string; readonly named?: NamedRead; readonly through: readonly string[] };
+   *  up to the name that is written (`self.?debug` through `self.debug`).
+   *  `presence` for one that only asks whether a member is there. */
+  | { readonly class: "open"; readonly chain: string; readonly named?: NamedRead; readonly through: readonly string[]; readonly presence?: PresenceTest };
 
 /** A read of what the module itself is given before boot: an input, a need, or
  *  a `module.<field>`. */
@@ -67,6 +68,19 @@ export interface NamedRead {
   readonly name: string;
   /** The root and the name as the expression spells them. */
   readonly written: string;
+}
+
+/** `has(a.b)` or `'b' in a`, which reads whether `a` holds `b` and never the
+ *  value it holds. */
+export interface PresenceTest {
+  /** `a`, as the names of its chain. */
+  readonly of: readonly string[];
+  /** `b`. */
+  readonly member: string;
+  /** Where the test stands in the source. */
+  readonly range: readonly [number, number];
+  /** Written `'b' in a`, which over a list asks for an item instead. */
+  readonly membership: boolean;
 }
 
 export interface DecisionExpression {
@@ -104,6 +118,22 @@ const INPUT_BLOCKS: ReadonlySet<string> = new Set(["variables", "secrets"]);
 const NEEDS = "needs";
 const RESOURCES = "resources";
 
+/** `source` with each test read from the name its answer — known or not — is
+ *  bound by in `activation`. */
+export function withPresenceRead(
+  source: string,
+  tests: readonly { readonly test: PresenceTest; readonly answer: unknown }[],
+  activation: Record<string, unknown>,
+): string {
+  return [...tests]
+    .sort((a, b) => b.test.range[0] - a.test.range[0])
+    .reduce((text, { test, answer }, i) => {
+      const name = `__presence${i}`;
+      activation[name] = answer;
+      return `${text.slice(0, test.range[0])}${name}${text.slice(test.range[1])}`;
+    }, source);
+}
+
 /** Every name `source` reads, classified. */
 export function readDecisionExpression(source: string): DecisionExpression {
   const parsed = parseExpression(source);
@@ -112,6 +142,13 @@ export function readDecisionExpression(source: string): DecisionExpression {
   const reads: DecisionRead[] = [];
   visit(wrapCelAst(parsed.root, 0), reads, new Set());
   return { source, reads };
+}
+
+/** Whether `source` reads nothing but its module's own inputs, needs and names, which
+ *  a module instance settles before it creates a resource. */
+export function readsOnlyInputs(source: string): boolean {
+  const { reads, parseError } = readDecisionExpression(source);
+  return parseError === undefined && reads.every((read) => read.class === "module" || (read.class === "input" && read.read.input !== RESOURCES));
 }
 
 /** The dotted chain a node names (`a.b.c`), or undefined. */
@@ -195,7 +232,31 @@ function isPresenceSubject(chain: readonly string[] | undefined, bound: Readonly
   return chain.length === 2 && (INPUT_BLOCKS.has(chain[0]!) || chain[0] === RESOURCES);
 }
 
+/** The presence test `node` is, of a value that is no input, need or resource of
+ *  the module and not its identity. */
+function presenceTestOf(node: CelNode, bound: ReadonlySet<string>): { readonly chain: readonly string[]; readonly test: PresenceTest } | undefined {
+  const tested = (of: readonly string[] | undefined, member: string, chain: readonly string[] | undefined, membership: boolean) => {
+    if (!of || bound.has(of[0]!) || INPUT_BLOCKS.has(of[0]!) || of[0] === "module" || of[0] === NEEDS || of[0] === RESOURCES) return undefined;
+    return { chain: chain!, test: { of, member, range: node.range, membership } };
+  };
+  if (node.kind === "call" && node.name === "has" && node.args.length === 1) {
+    const chain = chainOf(node.args[0]!);
+    return chain && chain.length > 1 ? tested(chain.slice(0, -1), chain[chain.length - 1]!, chain, false) : undefined;
+  }
+  if (node.kind === "binary" && node.op === "in" && node.left.kind === "literal" && typeof node.left.value === "string") {
+    const of = chainOf(node.right);
+    return tested(of, node.left.value, of, true);
+  }
+  return undefined;
+}
+
 function visit(node: CelNode, reads: DecisionRead[], bound: ReadonlySet<string>): void {
+  const presence = presenceTestOf(node, bound);
+  if (presence) {
+    const { chain, test } = presence;
+    reads.push({ class: "open", chain: chain.join("."), through: chain, presence: test, ...named(chain[0]!, chain[1], `${chain[0]}.${chain[1]}`) });
+    return;
+  }
   const chain = chainOf(node);
   if (chain) {
     classifyChain(chain, bound, reads);

@@ -11,6 +11,9 @@ imports:
       users: !ref users
       connection: !ref db
       makeReadOnly: !ref makeReadOnly
+      # Only `legacyFill` calls these, and the child does not run it.
+      legacyUsers: !ref users
+      legacyReplica: !ref users
   Sql: ../../../../sql
   SQLite: ../../../../sqlite
   Store: ../../../

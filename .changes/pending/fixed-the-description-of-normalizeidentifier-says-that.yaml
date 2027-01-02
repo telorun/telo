@@ -1,0 +1,4 @@
+units:
+  modules/auth: Fixed
+body: "The description of `normalizeIdentifier` says that identifiers are lower-cased,
+  not case-folded: `ß` and `ss`, or `ς` and `σ`, stay different identifiers."

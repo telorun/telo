@@ -1,6 +1,8 @@
 # The first administrator
 
-There is no bootstrap write. The first administrator is a **declared user listed first** in the verifier's `lookups`, before the store, with its hash read from `secrets:`:
+An application with an `Accounts.Realm` uses [`Accounts.CreateFirstAdministrator`](https://hub.telo.run/module/oci/ghcr.io/telorun/accounts/), which creates a stored user and grants them the role, once. What follows is for an application wired from `identity` alone.
+
+Here there is no bootstrap write. The first administrator is a **declared user listed first** in the verifier's `lookups`, before the store, with its hash read from `secrets:`:
 
 ```yaml
 secrets:

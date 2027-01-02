@@ -219,6 +219,26 @@ invoke: !ref main
     expect(await findings(app(`variables: { on: ${COMPUTED}, off: ${COMPUTED} }`), library(report, forwarding, chosen))).toEqual(refused);
   });
 
+  it("is refused at each import's own binding where two import one library", async () => {
+    const own = `---\n{ kind: Self.Outer, metadata: { name: own }, count: 1, flag: !if { if: !cel "variables.off", then: true, else: false } }\n`;
+    const two = (first: string, second: string) =>
+      app(first, "").replace("imports: { ", `imports: { Second: { source: ./lib, ${second} }, `).replace(/---\n\n$/, "");
+    const [computed, on] = [`variables: { on: true, off: ${COMPUTED} }`, `variables: { on: ${COMPUTED}, off: true }`];
+    const lib = library(report, forwarding, own);
+    expect((await findings(two(computed, computed), lib)).sort()).toEqual([
+      "BRANCH_UNDECIDABLE app imports.Lib.variables.off",
+      "BRANCH_UNDECIDABLE app imports.Second.variables.off",
+    ]);
+    // Each import decides what the other leaves open.
+    expect((await findings(two(computed, on), lib)).sort()).toEqual([
+      "BRANCH_UNDECIDABLE app imports.Lib.variables.off",
+      "BRANCH_UNDECIDABLE app imports.Second.variables.on",
+    ]);
+    expect((await findings(two(computed, "variables: { on: true, off: false }"), lib)).sort()).toEqual([
+      "BRANCH_UNDECIDABLE app imports.Lib.variables.off",
+    ]);
+  });
+
   it("is refused nowhere while nothing runs it", async () => {
     expect(await findings(app(on), library(counting("Report", "variables.on"), forwarding))).toEqual([]);
     const own = `kind: Telo.Definition

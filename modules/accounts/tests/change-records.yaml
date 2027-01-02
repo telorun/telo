@@ -1,0 +1,109 @@
+kind: Telo.Application
+metadata:
+  name: AccountsChangeRecordsTest
+  version: 1.0.0
+  description: |
+    Every change of an account or an invitation leaves one `accounts.change` record naming the
+    operation, what it changed and who acted; asking for a mail or signing in leaves none, and nothing the
+    application logs holds an address, a password or a mailed token.
+logging: { sinks: [!ref log] }
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  CapturedLog: ./__fixtures__/captured-log
+  Assert: ../../assert
+targets: [!ref records]
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: Telo.Sequence
+metadata: { name: records }
+steps:
+  - { name: signUp, invoke: { kind: Accounts.SignUp, realm: !ref Wired.realm }, inputs: { username: ada, password: a long password } }
+  - { name: signIn, invoke: { kind: Accounts.SignIn, realm: !ref Wired.realm }, inputs: { identifier: ada, password: a long password } }
+  - { name: changePassword, invoke: { kind: Accounts.ChangePassword, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.signUp.result.?subject.orValue('')", currentPassword: a long password, newPassword: the second password, sessionId: null } }
+
+  - { name: requestEmailChange, invoke: { kind: Accounts.RequestEmailChange, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.signUp.result.?subject.orValue('')", email: ada@acme.example, currentPassword: the second password } }
+  - { name: changeMail, invoke: !ref Wired.mailed, inputs: { to: ada@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: confirmEmail, invoke: { kind: Accounts.ConfirmEmail, realm: !ref Wired.realm }, inputs: { token: !cel "steps.changeMail.result.token" } }
+
+  - { name: requestReset, invoke: { kind: Accounts.RequestPasswordReset, realm: !ref Wired.realm }, inputs: { email: ada@acme.example } }
+  - { name: resetMail, invoke: !ref Wired.mailed, inputs: { to: ada@acme.example, count: 2 }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: resetPassword, invoke: { kind: Accounts.ResetPassword, realm: !ref Wired.realm }, inputs: { token: !cel "steps.resetMail.result.token", password: the third password } }
+
+  - { name: requestSignUp, invoke: { kind: Accounts.RequestSignUp, realm: !ref Wired.realm }, inputs: { email: bob@acme.example } }
+  - { name: signUpMail, invoke: !ref Wired.mailed, inputs: { to: bob@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: completeSignUp, invoke: { kind: Accounts.CompleteSignUp, realm: !ref Wired.realm }, inputs: { token: !cel "steps.signUpMail.result.token", password: a long password } }
+
+  - { name: invite, invoke: { kind: Accounts.SendInvitation, realm: !ref Wired.realm }, inputs: { email: cleo@acme.example, by: { issuer: null, subject: boss } } }
+  - { name: invitation, invoke: !ref Wired.mailed, inputs: { to: cleo@acme.example } }
+  - { name: acceptInvitation, invoke: { kind: Accounts.AcceptInvitation, realm: !ref Wired.realm }, inputs: { token: !cel "steps.invitation.result.token", password: a long password } }
+
+  - { name: mistyped, invoke: { kind: Accounts.SendInvitation, realm: !ref Wired.realm }, inputs: { email: dea@acme.example, by: { issuer: null, subject: boss } } }
+  - { name: mistypedMail, invoke: !ref Wired.mailed, inputs: { to: dea@acme.example } }
+  - { name: listed, invoke: { kind: Accounts.ListInvitations, realm: !ref Wired.realm }, inputs: {} }
+  - { name: revoke, invoke: { kind: Accounts.RevokeInvitation, realm: !ref Wired.realm }, inputs: { id: !cel "steps.mistyped.result.id", by: { issuer: "https://idp.example", subject: boss } } }
+
+  - { name: create, invoke: { kind: Accounts.CreateUser, realm: !ref Wired.realm }, inputs: { identifier: dee@acme.example, password: a long password, by: { issuer: null, subject: boss } } }
+  - { name: update, invoke: { kind: Accounts.UpdateUser, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.create.result.subject", name: Dee, by: { issuer: "https://idp.example", subject: boss } } }
+  - { name: nothing, invoke: { kind: Accounts.UpdateUser, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.create.result.subject", by: { issuer: null, subject: boss } } }
+  - { name: setPassword, invoke: { kind: Accounts.SetUserPassword, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.create.result.subject", password: the second password, by: { issuer: null, subject: boss } } }
+  - { name: noSessions, invoke: { kind: Accounts.EndUserSessions, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.create.result.subject", by: { issuer: null, subject: boss } } }
+  - { name: session, invoke: !ref Wired.attempt, inputs: { identifier: dee@acme.example, password: the second password } }
+  - { name: endSessions, invoke: { kind: Accounts.EndUserSessions, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.create.result.subject", by: { issuer: null, subject: boss } } }
+  - { name: delete, invoke: { kind: Accounts.DeleteUser, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.create.result.subject", by: { issuer: null, subject: boss } } }
+  - { name: deleteAgain, invoke: { kind: Accounts.DeleteUser, realm: !ref Wired.realm }, inputs: { subject: !cel "steps.create.result.subject", by: { issuer: null, subject: boss } } }
+
+  - { name: logged, invoke: { kind: CapturedLog.Read, sink: !ref log }, inputs: { eventName: accounts.change } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        records: !cel "steps.logged.result.records"
+        secrets: !cel "['@', 'a long password', 'the second password', 'the third password', steps.changeMail.result.token, steps.resetMail.result.token, steps.signUpMail.result.token, steps.invitation.result.token, steps.mistypedMail.result.token].filter(s, steps.logged.result.text.contains(s))"
+      expected:
+        records:
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: signUp, accounts.subject: !cel "steps.signUp.result.?subject.orValue('')", accounts.actor.issuer: null, accounts.actor.subject: !cel "steps.signUp.result.?subject.orValue('')" }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: changePassword, accounts.subject: !cel "steps.signUp.result.?subject.orValue('')", accounts.actor.issuer: null, accounts.actor.subject: !cel "steps.signUp.result.?subject.orValue('')" }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: confirmEmail, accounts.subject: !cel "steps.signUp.result.?subject.orValue('')", accounts.actor.issuer: null, accounts.actor.subject: !cel "steps.signUp.result.?subject.orValue('')" }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: resetPassword, accounts.subject: !cel "steps.signUp.result.?subject.orValue('')", accounts.actor.issuer: null, accounts.actor.subject: !cel "steps.signUp.result.?subject.orValue('')" }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: completeSignUp, accounts.subject: !cel "steps.completeSignUp.result.?subject.orValue('')", accounts.actor.issuer: null, accounts.actor.subject: !cel "steps.completeSignUp.result.?subject.orValue('')" }
+          - severity: INFO
+            message: Invitation sent
+            attributes: { accounts.realm: desk, accounts.operation: sendInvitation, accounts.invitation: !cel "steps.invite.result.id", accounts.actor.issuer: null, accounts.actor.subject: boss }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: acceptInvitation, accounts.subject: !cel "steps.acceptInvitation.result.?subject.orValue('')", accounts.invitation: !cel "steps.invite.result.id", accounts.actor.issuer: null, accounts.actor.subject: !cel "steps.acceptInvitation.result.?subject.orValue('')" }
+          - severity: INFO
+            message: Invitation sent
+            attributes: { accounts.realm: desk, accounts.operation: sendInvitation, accounts.invitation: !cel "steps.mistyped.result.id", accounts.actor.issuer: null, accounts.actor.subject: boss }
+          - severity: INFO
+            message: Invitation revoked
+            attributes: { accounts.realm: desk, accounts.operation: revokeInvitation, accounts.invitation: !cel "steps.mistyped.result.id", accounts.actor.issuer: "https://idp.example", accounts.actor.subject: boss }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: createUser, accounts.subject: !cel "steps.create.result.subject", accounts.actor.issuer: null, accounts.actor.subject: boss }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: updateUser, accounts.subject: !cel "steps.create.result.subject", accounts.actor.issuer: "https://idp.example", accounts.actor.subject: boss }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: setUserPassword, accounts.subject: !cel "steps.create.result.subject", accounts.actor.issuer: null, accounts.actor.subject: boss }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: endUserSessions, accounts.subject: !cel "steps.create.result.subject", accounts.actor.issuer: null, accounts.actor.subject: boss }
+          - severity: INFO
+            message: Account changed
+            attributes: { accounts.realm: desk, accounts.operation: deleteUser, accounts.subject: !cel "steps.create.result.subject", accounts.actor.issuer: null, accounts.actor.subject: boss }
+        secrets: []

@@ -4198,12 +4198,14 @@ before the body is parsed. A route of an `Http.Api` may override either key.
   `AssignmentTable` and a `RoleTable` in the engine `Schema`; `AssignmentStore` and
   `RoleStore { connection, schema, table, permissions }`), listed in the policy's `roles`
   and `assignments` after any declared lookup (a declared role shadows a stored one of the
-  same name). The eight operations are written under the engine alias, which re-exports
-  them: `CreateRole`, `GetRole`, `ListRoles`, `UpdateRole`, `DeleteRole`, `Assign`,
-  `Unassign`, `ListAssignments`, each with a `store` slot. `CreateRole`, `UpdateRole` and
-  `Assign` also take `policy: !ref rbac` and a required `by: { issuer, subject }` mapped
-  from `request.principal`, never a body: they refuse with `ERR_AUTHZ_PERMISSION_NOT_HELD`
-  a grant beyond what `by` holds, so delegated administration cannot escalate. A role
+  same name). There are nine role operations. Eight are written under the engine alias, which
+  re-exports them: `CreateRole`, `GetRole`, `ListRoles`, `UpdateRole`, `DeleteRole`, `Assign`,
+  `Unassign`, `ListAssignments`, each with a `store` slot; the ninth,
+  `Authz.ListAssignableRoles { policy }`, takes `{ by }`. `CreateRole`, `UpdateRole`,
+  `DeleteRole`, `Assign` and `Unassign` also take `policy: !ref rbac` and a required `by:
+  { issuer, subject }` mapped from `request.principal`, never a body: they refuse with
+  `ERR_AUTHZ_PERMISSION_NOT_HELD` to grant or take away beyond what `by` holds, so delegated
+  administration cannot escalate. A role
   granting an undeclared permission or an assignment naming an unknown role is refused at
   check; stored writes answer `ERR_AUTHZ_ROLE_EXISTS`, `ERR_AUTHZ_ROLE_NOT_FOUND` and
   `ERR_AUTHZ_PERMISSION_UNKNOWN`, which the `Http.Api` `catches:` map.
@@ -6262,8 +6264,14 @@ Where to start:
     query one node draws is written inline, one several draw gets a name and
     is shared — one read for the header and the page), `content` / `loading` /
     `failure` lists of nodes reading `query` and `params`, `content` also `data`, `failure` also `error` and `data`, null where no answer stays drawn above it, so guard it.
-    A sign-in gate is an inline query with `reloadOn: [unauthorized]` and a
-    condition on its answer (`visible: !cel "!data.signedIn"`); `visible` on any
+    Sign-in, account and user-management screens are ready routers
+    (`AccountsUi.SignInPages`, `AccountPages`, `UserManager`, `InvitationManager`,
+    `AuthzUi.RoleManager`),
+    and a password of your own is `format: password` with the field's
+    `autocomplete`. A node for somebody signed in is a query of `GET /session`
+    (`model: !ref AccountsUi.CurrentSession`) and `visible: !cel "data.user != null"`;
+    for a sign-in of your own, query it with `reloadOn: [unauthorized]` and condition
+    on its answer. `visible` on any
     node, field or group draws nothing while it is false — what it hides, like
     the content of a `Ui.Tabs` tab once chosen while another is, keeps its state,
     requests nothing and reads again when shown — so a query waits on

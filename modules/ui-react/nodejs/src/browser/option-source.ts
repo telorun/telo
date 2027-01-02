@@ -209,6 +209,8 @@ export interface OptionPages {
   next(): void;
   /** Whether the source can read anything now: every filter it reads holds a value. */
   reading: boolean;
+  /** Whether what is asked now has been answered, one way or the other: a source that can read nothing has. */
+  settled: boolean;
 }
 
 /** The pages read of a source, and what for. */
@@ -319,6 +321,7 @@ export function useOptionPages(spec: OptionSourceSpec, roots: Roots, search = ""
       read(state.cursor, true);
     },
     reading: question !== undefined,
+    settled: question === undefined || (current && !state.loading),
   };
 }
 

@@ -46,6 +46,7 @@ import {
   type SchemaVisit,
   type ValuePath,
 } from "./value-schema-walk.js";
+import { writtenBranches } from "./written-branches.js";
 
 export { referenceTarget, renderValuePath, safeRegExp, type ValuePath };
 
@@ -364,7 +365,8 @@ function valuesFromAt(annotation: unknown, holder: Holder | undefined): TextSite
  * hold (never one it definitely cannot), a named shape through `resolveRef`. A
  * site is not descended into, and neither is an expression — listed instead when
  * text may lie beneath it — a non-plain value (a live instance) or a value no
- * branch declares.
+ * branch declares. Of an expansion construct written in `data` — a dependency's
+ * document, which no configuration expands — every branch is walked.
  */
 export function textSites(
   schema: Record<string, any>,
@@ -389,7 +391,11 @@ export function textSites(
     {
       resolveRef: options.resolveRef,
       reaches: (node, at) => declaresText(node, at),
-      standing: (value) => (options.isExpression(value) ? [] : undefined),
+      standing: (value, path) => {
+        if (options.isExpression(value)) return [];
+        const branches = writtenBranches(value, path);
+        return branches.length > 0 ? branches : undefined;
+      },
       visit: (visit) => {
         const { node, root, value, path, holder } = visit;
         if (visit.excluded || isTextRecordSchema(node)) return "stop";

@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata: { name: NameDuplicate, version: 1.0.0 }
+imports: { Accounts: ../../.., Parts: ./parts }
+---
+kind: Accounts.Realm
+metadata: { name: staff }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://desk.example" }
+---
+kind: Accounts.Realm
+metadata: { name: customers }
+name: desk
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }
+email: { transport: !ref Parts.mailbox, linkBaseUrl: "https://shop.example" }

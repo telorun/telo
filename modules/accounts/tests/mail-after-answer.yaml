@@ -1,0 +1,180 @@
+kind: Telo.Application
+metadata:
+  name: AccountsMailAfterAnswerTest
+  version: 1.0.0
+  description: |
+    A mail that tells whether an address has an account goes out after the answer: the
+    operations answer while the transport still holds the message, and a mail that then fails is
+    logged at `error` with its code, naming neither the address nor the link. An invitation's mail
+    that fails raises the transport's code, naming neither, and the invitation stays.
+logging: { sinks: [!ref log] }
+imports:
+  Accounts: ../
+  Wired: ./__fixtures__/accounts
+  Transports: ./__fixtures__/transports
+  Identity: ../../identity
+  CapturedLog: ./__fixtures__/captured-log
+  KvStoreMemory: ../../kv-store-memory
+  Mail: ../../mail
+  Rendezvous: ../../rendezvous
+  Assert: ../../assert
+targets: [!ref answersFirst, !ref failsInLog, !ref failsToSender, !ref noticeFails]
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: releases }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Mail.Capture
+metadata: { name: late }
+---
+kind: Accounts.Realm
+metadata: { name: slow }
+name: slow
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email: { transport: { kind: Transports.Held, point: !ref releases, transport: !ref late }, linkBaseUrl: "https://desk.example" }
+signUp: {}
+---
+kind: Accounts.Realm
+metadata: { name: refused }
+name: refused
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email: { transport: { kind: Transports.Refusing }, linkBaseUrl: "https://desk.example" }
+---
+kind: Accounts.Realm
+metadata: { name: inviting }
+name: inviting
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email: { transport: { kind: Transports.Refusing }, linkBaseUrl: "https://desk.example", invitations: { store: !ref Wired.invitations } }
+administration: { policy: !ref Wired.policy }
+---
+kind: Accounts.Realm
+metadata: { name: unnoticed }
+name: unnoticed
+users: !ref Wired.users
+sessions: !ref Wired.sessions
+store: { kind: KvStoreMemory.Store }
+passwords: { hasher: !ref Wired.hasher, budget: !ref Wired.budget }
+email: { transport: { kind: Transports.RefusingNotices, transport: !ref Wired.mailbox }, linkBaseUrl: "https://desk.example" }
+---
+kind: Identity.UpdateUser
+metadata: { name: prove }
+store: !ref Wired.users
+---
+kind: Telo.Sequence
+metadata: { name: firstLate }
+steps:
+  - { name: read, invoke: { kind: Mail.CaptureRead, capture: !ref late } }
+  - { name: awaited, if: !cel "size(steps.read.result.messages) == 0", then: [{ name: notYet, throw: { code: MAIL_NOT_YET, message: no mail arrived } }] }
+outputs: { to: !cel "steps.read.result.messages.map(m, m.to)", count: !cel "size(steps.read.result.messages)" }
+---
+kind: Telo.Sequence
+metadata: { name: answersFirst }
+steps:
+  - { name: sam, invoke: !ref Wired.seed, inputs: { identifier: sam@acme.example, password: a long password } }
+  - { name: reset, invoke: { kind: Accounts.RequestPasswordReset, realm: !ref slow }, inputs: { email: sam@acme.example } }
+  - { name: whileHeld, invoke: { kind: Mail.CaptureRead, capture: !ref late } }
+  - { name: release, invoke: { kind: Rendezvous.Deliver, point: !ref releases }, inputs: { key: release, payload: go }, retry: { attempts: 0 } }
+  - { name: arrived, invoke: !ref firstLate, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { answer: !cel "steps.reset.result", whileHeld: !cel "size(steps.whileHeld.result.messages)", arrived: !cel "steps.arrived.result.to" }
+      expected: { answer: { accepted: true }, whileHeld: 0, arrived: [sam@acme.example] }
+---
+kind: Telo.Sequence
+metadata: { name: errors }
+steps:
+  - { name: read, invoke: { kind: CapturedLog.Read, sink: !ref log }, inputs: { severity: ERROR } }
+  - { name: awaited, if: !cel "size(steps.read.result.records) == 0", then: [{ name: notYet, throw: { code: NOTHING_LOGGED, message: no error was logged } }] }
+outputs: !cel "steps.read.result"
+---
+kind: Telo.Sequence
+metadata: { name: failsInLog }
+steps:
+  - { name: reset, invoke: { kind: Accounts.RequestPasswordReset, realm: !ref refused }, inputs: { email: sam@acme.example } }
+  - { name: logged, invoke: !ref errors, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        answer: !cel "steps.reset.result"
+        records: !cel "steps.logged.result.records"
+        names: [!cel "steps.logged.result.text.contains('sam@acme')", !cel "regexExtract(steps.logged.result.text, '[A-Za-z0-9_-]{43}')"]
+      expected:
+        answer: { accepted: true }
+        records:
+          - severity: ERROR
+            message: A mail of an account was not sent.
+            attributes:
+              accounts.realm: refused
+              accounts.mail.purpose: passwordReset
+              error.type: ERR_MAIL_REJECTED
+              reason: "550 5.1.1 <<address>>: unknown user, refused 'Set a new password for desk.example' Open this link to set a new password: <link> — If you did not ask for this, ignore this mail. Your password has not changed."
+        names: [false, ""]
+---
+kind: Telo.Sequence
+metadata: { name: failsToSender }
+steps:
+  - name: send
+    try:
+      - { name: invite, invoke: { kind: Accounts.SendInvitation, realm: !ref inviting }, inputs: { email: ivy@acme.example, by: { issuer: null, subject: ada } } }
+      - { name: sent, throw: { code: TEST_FAILED, message: a refused mail was reported sent } }
+    catch:
+      - { name: failure, value: { code: !cel "error.code", message: !cel "error.message" } }
+  - { name: pending, invoke: { kind: Accounts.ListInvitations, realm: !ref inviting }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        failure: !cel "steps.failure.result"
+        pending: !cel "steps.pending.result.invitations.map(i, i.email)"
+      expected:
+        failure:
+          code: ERR_MAIL_REJECTED
+          message: "550 5.1.1 <<address>>: unknown user, refused 'You are invited to desk.example' Open this link to accept the invitation: <link>"
+        pending: [ivy@acme.example]
+---
+kind: Telo.Sequence
+metadata: { name: noticeErrors }
+steps:
+  - { name: read, invoke: { kind: CapturedLog.Read, sink: !ref log }, inputs: { severity: ERROR } }
+  - { name: awaited, if: !cel "size(steps.read.result.records) < 2", then: [{ name: notYet, throw: { code: NOTHING_LOGGED, message: the refused notice was not logged } }] }
+outputs: !cel "steps.read.result"
+---
+# The notice of a changed address is refused: the change stands.
+kind: Telo.Sequence
+metadata: { name: noticeFails }
+steps:
+  - { name: tia, invoke: !ref Wired.seed, inputs: { identifier: tia@acme.example, password: a long password } }
+  - { name: proven, invoke: !ref prove, inputs: { subject: !cel "steps.tia.result.subject", emailVerifiedAt: !cel "clock.now" } }
+  - { name: request, invoke: { kind: Accounts.RequestEmailChange, realm: !ref unnoticed }, inputs: { subject: !cel "steps.tia.result.subject", email: tia.b@acme.example, currentPassword: a long password } }
+  - { name: mail, invoke: !ref Wired.mailed, inputs: { to: tia.b@acme.example }, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: confirmed, invoke: { kind: Accounts.ConfirmEmail, realm: !ref unnoticed }, inputs: { token: !cel "steps.mail.result.token" } }
+  - { name: logged, invoke: !ref noticeErrors, retry: { attempts: 100, initialDelay: 20ms, maxDelay: 50ms, jitter: none } }
+  - { name: signIn, invoke: !ref Wired.attempt, inputs: { identifier: tia.b@acme.example, password: a long password } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        confirmed: !cel "steps.confirmed.result"
+        signIn: !cel "steps.signIn.result.ended"
+        records: !cel "steps.logged.result.records.filter(r, r.attributes['accounts.realm'] == 'unnoticed')"
+      expected:
+        confirmed: { confirmed: true }
+        signIn: signedIn
+        records:
+          - severity: ERROR
+            message: A mail of an account was not sent.
+            attributes: { accounts.realm: unnoticed, accounts.mail.purpose: emailChanged, error.type: ERR_MAIL_REJECTED, reason: the server refused the notice }

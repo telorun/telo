@@ -30,8 +30,10 @@ nothing is a `SCHEMA_VIOLATION`.
   next visit with no trace in the address.
 
 **Some properties are never kept**: a property the model marks `writeOnly`, a
-file and a list of files — one predicate for a bar and a form alike. An omitted
-`fields` leaves them out silently; naming one in `fields` is
+password (`format: password`, or a list of them), a file and a list of files —
+one predicate for a bar and a form alike. A password inside a kept nested
+record, row or variant is left out of what is kept. An omitted `fields` leaves
+the never-kept properties out silently; naming one in `fields` is
 `UI_STATE_FIELD_NOT_KEPT` (twin `ERR_UI_STATE_FIELD_NOT_KEPT`), so the author
 learns the value will not come back rather than finding it missing.
 

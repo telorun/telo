@@ -24,10 +24,21 @@ An assignment store (`Authz.AssignmentStore`, implemented by a database module) 
 | Operation | Inputs | Answers |
 | --- | --- | --- |
 | `Assign` | `issuer` (required, null for this application's own callers), `subject`, `role`, `by` | `{ assigned }`, false when the caller already held the role |
-| `Unassign` | `issuer`, `subject`, `role` | `{ unassigned }`, false when the store held no such row; a declared assignment is never removed |
+| `Unassign` | `issuer`, `subject`, `role`, `by` | `{ unassigned }`, false when the store held no such row; a declared assignment is never removed |
 | `ListAssignments` | `issuer?`, `subject?` (needs `issuer`), `role?`, `limit?`, `cursor?` | `{ assignments, next }` in issuer, subject and role order, a null issuer first |
 
-`Assign` refuses a role no role lookup of its `policy` holds (`ERR_AUTHZ_ROLE_NOT_FOUND`), so a limited administrator cannot assign themselves an unknown name and inherit whatever is later created under it, and refuses with `ERR_AUTHZ_PERMISSION_NOT_HELD` unless `by` holds every permission the role grants under that policy. `by` is reported as the assignment's `createdBy`. See [roles](./roles.md#delegated-administration-is-bounded) for the bound, and for deleting a role that is still assigned: its assignments stay listed and grant nothing.
+`Assign` refuses a role no role lookup of its `policy` holds (`ERR_AUTHZ_ROLE_NOT_FOUND`), so a limited administrator cannot assign themselves an unknown name and inherit whatever is later created under it, and refuses with `ERR_AUTHZ_PERMISSION_NOT_HELD` unless `by` holds every permission the role grants under that policy. `by` is reported as the assignment's `createdBy`.
+
+`Unassign` names a `policy` too, and its store must be one of that policy's `assignments`. Taking a role away is bounded as granting it is: `by` must hold every permission the role grants. A role no lookup holds grants nothing, so its leftover assignments can always be removed. `ListAssignableRoles` answers [the roles a caller may assign](./roles.md#listing-what-a-caller-may-assign).
+
+```yaml
+kind: Authz.Unassign
+metadata: { name: revoke }
+store: !ref assignments
+policy: !ref rbac
+```
+
+See [roles](./roles.md#delegated-administration-is-bounded) for the bound, and for deleting a role that is still assigned: its assignments stay listed and grant nothing.
 
 ## Issuers
 

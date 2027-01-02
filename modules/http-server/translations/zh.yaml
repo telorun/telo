@@ -1,0 +1,12 @@
+# http-server's refusal texts in Chinese.
+kind: Telo.TextTranslations
+metadata: { name: chineseTranslations }
+lang: zh
+texts:
+  - { text: "The request body is larger than the {$maxBodyBytes} bytes this server accepts.", translation: "请求正文超过了此服务器接受的 {$maxBodyBytes} 字节。" }
+  - { text: "This server does not serve the host {$host}.", translation: "此服务器不提供主机 {$host} 的服务。" }
+  - { text: "Authentication is required to access this resource.", translation: "访问此资源需要身份验证。" }
+  - { text: "Too many sign-in attempts. Try again in {$retryAfter} seconds.", translation: "登录尝试次数过多。请在 {$retryAfter} 秒后重试。" }
+  - { text: "You are not allowed to perform this action.", translation: "你无权执行此操作。" }
+  - { text: "This request came from another site and was refused.", translation: "此请求来自另一个站点，已被拒绝。" }
+  - { text: "The access check could not be completed. Try again later.", translation: "无法完成访问检查。请稍后重试。" }

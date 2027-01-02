@@ -1,0 +1,377 @@
+# The invitation store behaviour every backend promises, once. A run supplies `invitations`, an empty
+# `Identity.InvitationStore`, and `replica`, another store over the same records (the same one where a
+# store cannot be shared). `listing` runs first, on an empty store. Every instant is the caller's and
+# centuries ahead, so no reclaiming by a store's own clock can remove a row mid-run.
+kind: Telo.Library
+metadata:
+  name: IdentityInvitationStoreSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the invitation store behaviour every backend promises, run unchanged by each.
+imports: { Identity: ../../.., Store: ../invitation-calls, Assert: ../../../../assert, Run: ../../../../run }
+resources:
+  invitations: { kind: Identity.InvitationStore, description: An empty invitation store. }
+  replica: { kind: Identity.InvitationStore, description: A second store over the same records. }
+exports: { resources: [listing, records, lapse, racing, realms] }
+---
+kind: Store.Call
+metadata: { name: call }
+store: !ref invitations
+---
+kind: Store.Call
+metadata: { name: replicaCall }
+store: !ref replica
+---
+# Search, filter, orders, totals, paging and cursors, over four invitations and nothing else.
+kind: Telo.Sequence
+metadata: { name: listing }
+steps:
+  - name: lukasz
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: lukasz@list.test, name: Łukasz Żak, tokenDigest: d-lukasz, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2900-01-01T00:00:00Z')", expiresAt: !cel "timestamp('2900-02-01T00:00:00Z')", keptUntil: !cel "timestamp('2901-12-31T00:00:00Z')" }
+  - name: ada
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: ADA@List.Test, name: Ada Lovelace, tokenDigest: d-ada, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2900-01-03T00:00:00Z')", expiresAt: !cel "timestamp('2900-12-31T00:00:00Z')", keptUntil: !cel "timestamp('2901-12-31T00:00:00Z')" }
+  - name: bob
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: bob@list.test, tokenDigest: d-bob, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2900-01-02T00:00:00Z')", expiresAt: !cel "timestamp('2900-12-31T00:00:00Z')", keptUntil: !cel "timestamp('2901-12-31T00:00:00Z')" }
+  - name: cleo
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: cleo_1@list.test, name: ' ', tokenDigest: d-cleo, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2900-01-02T00:00:00Z')", expiresAt: !cel "timestamp('2900-12-31T00:00:00Z')", keptUntil: !cel "timestamp('2901-12-31T00:00:00Z')" }
+  - name: newest
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')" } }
+  - name: byName
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: name } } }
+  - name: byNameDown
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: name, direction: descending } } }
+  - name: byEmailDown
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: email, direction: descending } } }
+  - name: foldedName
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", search: łuk } }
+  - name: byAddress
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", search: ADA@ } }
+  - name: literal
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", search: '_1' } }
+  - name: wildcard
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", search: '%' } }
+  - name: blank
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", search: '  ' } }
+  - name: expired
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", expired: true } }
+  - name: open
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", expired: false, sort: { by: email } } }
+  - name: atExpiry
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-02-01T00:00:00Z')", expired: true } }
+  - name: sentFirst
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", limit: 1 } }
+  - name: sentSecond
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", limit: 1, cursor: !cel "steps.sentFirst.result.next" } }
+  - name: sentThird
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", limit: 1, cursor: !cel "steps.sentSecond.result.next" } }
+  - name: sentFourth
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", limit: 1, cursor: !cel "steps.sentThird.result.next" } }
+  - name: nameFirst
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: name }, limit: 1 } }
+  - name: nameSecond
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: name }, limit: 1, cursor: !cel "steps.nameFirst.result.next" } }
+  - name: nameThird
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: name }, limit: 1, cursor: !cel "steps.nameSecond.result.next" } }
+  - name: nameFourth
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: name }, limit: 1, cursor: !cel "steps.nameThird.result.next" } }
+  - name: emailFirst
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: email }, limit: 1 } }
+  - name: emailSecond
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: email }, limit: 1, cursor: !cel "steps.emailFirst.result.next" } }
+  - name: emailThird
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: email }, limit: 1, cursor: !cel "steps.emailSecond.result.next" } }
+  - name: emailFourth
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: email }, limit: 1, cursor: !cel "steps.emailThird.result.next" } }
+  - name: foreignAttempt
+    try:
+      - name: foreignTry
+        invoke: !ref call
+        inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", sort: { by: email }, cursor: !cel "steps.sentFirst.result.next" } }
+      - { name: foreignUnreachable, value: no error }
+    catch:
+      - { name: foreign, value: !cel "error.code" }
+  - name: refilteredAttempt
+    try:
+      - name: refilteredTry
+        invoke: !ref call
+        inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", expired: false, cursor: !cel "steps.sentFirst.result.next" } }
+      - { name: refilteredUnreachable, value: no error }
+    catch:
+      - { name: refiltered, value: !cel "error.code" }
+  - name: garbageAttempt
+    try:
+      - name: garbageTry
+        invoke: !ref call
+        inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", cursor: not-a-cursor } }
+      - { name: garbageUnreachable, value: no error }
+    catch:
+      - { name: garbage, value: !cel "error.code" }
+  - name: forgedAttempt
+    try:
+      - name: forgedTry
+        invoke: !ref call
+        inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2900-06-01T00:00:00Z')", cursor: eyJ2IjoyLCJxIjpbbnVsbCxudWxsLCJzZW50QXQiLCJkZXNjZW5kaW5nIl0sInQiOiJbXCIyOTAwLTAyLTMwIDEwOjAwOjAwKzAwXCIsXCJhQGxpc3QudGVzdFwiXSJ9 } }
+      - { name: forgedUnreachable, value: no error }
+    catch:
+      - { name: forged, value: !cel "error.code" }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        newest: !cel "steps.newest.result.invitations.map(i, i.email)"
+        totals: !cel "[steps.newest.result.total, steps.foldedName.result.total, steps.wildcard.result.total]"
+        next: !cel "steps.newest.result.next == null"
+        byName: !cel "steps.byName.result.invitations.map(i, i.email)"
+        byNameDown: !cel "steps.byNameDown.result.invitations.map(i, i.email)"
+        byEmailDown: !cel "steps.byEmailDown.result.invitations.map(i, i.email)"
+        names: !cel "steps.byName.result.invitations.map(i, i.name == null ? 'nobody' : i.name)"
+        searches: !cel "[steps.foldedName.result.invitations.map(i, i.email), steps.byAddress.result.invitations.map(i, i.email), steps.literal.result.invitations.map(i, i.email)]"
+        blank: !cel "steps.blank.result.total"
+        expired: !cel "steps.expired.result.invitations.map(i, i.email)"
+        atExpiry: !cel "steps.atExpiry.result.invitations.map(i, i.email)"
+        open: !cel "steps.open.result.invitations.map(i, i.email)"
+        sentPages: !cel "[steps.sentFirst.result.invitations[0].email, steps.sentSecond.result.invitations[0].email, steps.sentThird.result.invitations[0].email, steps.sentFourth.result.invitations[0].email]"
+        namePages: !cel "[steps.nameFirst.result.invitations[0].email, steps.nameSecond.result.invitations[0].email, steps.nameThird.result.invitations[0].email, steps.nameFourth.result.invitations[0].email]"
+        emailPages: !cel "[steps.emailFirst.result.invitations[0].email, steps.emailSecond.result.invitations[0].email, steps.emailThird.result.invitations[0].email, steps.emailFourth.result.invitations[0].email]"
+        pageTotals: !cel "[steps.sentSecond.result.total, steps.sentFourth.result.total]"
+        ended: !cel "[steps.sentFourth.result.next == null, steps.nameFourth.result.next == null, steps.emailFourth.result.next == null]"
+        refused: !cel "[steps.foreign.result, steps.refiltered.result, steps.garbage.result, steps.forged.result]"
+      expected:
+        newest: [ada@list.test, cleo_1@list.test, bob@list.test, lukasz@list.test]
+        totals: [4, 1, 0]
+        next: true
+        byName: [ada@list.test, lukasz@list.test, bob@list.test, cleo_1@list.test]
+        byNameDown: [lukasz@list.test, ada@list.test, cleo_1@list.test, bob@list.test]
+        byEmailDown: [lukasz@list.test, cleo_1@list.test, bob@list.test, ada@list.test]
+        names: [Ada Lovelace, Łukasz Żak, nobody, nobody]
+        searches: [[lukasz@list.test], [ada@list.test], [cleo_1@list.test]]
+        blank: 4
+        expired: [lukasz@list.test]
+        atExpiry: [lukasz@list.test]
+        open: [ada@list.test, bob@list.test, cleo_1@list.test]
+        sentPages: [ada@list.test, cleo_1@list.test, bob@list.test, lukasz@list.test]
+        namePages: [ada@list.test, lukasz@list.test, bob@list.test, cleo_1@list.test]
+        emailPages: [ada@list.test, bob@list.test, cleo_1@list.test, lukasz@list.test]
+        pageTotals: [4, 4]
+        ended: [true, true, true]
+        refused: [ERR_IDENTITY_CURSOR_INVALID, ERR_IDENTITY_CURSOR_INVALID, ERR_IDENTITY_CURSOR_INVALID, ERR_IDENTITY_CURSOR_INVALID]
+---
+# One record per realm and address: a second sending keeps the id and creation, replaces the rest and ends the old digest.
+kind: Telo.Sequence
+metadata: { name: records }
+steps:
+  - name: first
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: Grace@Records.Test, name: Grace, tokenDigest: r-1, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2901-01-01T00:00:00Z')", expiresAt: !cel "timestamp('2901-12-31T00:00:00Z')", keptUntil: !cel "timestamp('2902-12-31T00:00:00Z')" }
+  - name: resent
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: grace@records.test, tokenDigest: r-2, invitedBy: { issuer: https://issuer.test, subject: usr_other }, sentAt: !cel "timestamp('2901-01-02T00:00:00Z')", expiresAt: !cel "timestamp('2901-03-01T00:00:00Z')", keptUntil: !cel "timestamp('2902-12-31T00:00:00Z')" }
+  - { name: oldDigest, invoke: !ref call, inputs: { call: find, realm: main, key: { tokenDigest: r-1 }, at: !cel "timestamp('2901-02-01T00:00:00Z')" } }
+  - { name: newDigest, invoke: !ref call, inputs: { call: find, realm: main, key: { tokenDigest: r-2 }, at: !cel "timestamp('2901-02-01T00:00:00Z')" } }
+  - { name: byId, invoke: !ref call, inputs: { call: find, realm: main, key: { id: !cel "steps.first.result.invitation.id" }, at: !cel "timestamp('2901-02-01T00:00:00Z')" } }
+  - { name: typed, invoke: !ref call, inputs: { call: find, realm: main, key: { email: GRACE@records.test }, at: !cel "timestamp('2901-02-01T00:00:00Z')" } }
+  - { name: nobody, invoke: !ref call, inputs: { call: find, realm: main, key: { email: nobody@records.test }, at: !cel "timestamp('2901-02-01T00:00:00Z')" } }
+  - { name: noAddress, invoke: !ref call, inputs: { call: find, realm: main, key: { email: ' ' }, at: !cel "timestamp('2901-02-01T00:00:00Z')" } }
+  - name: renamed
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: grace@records.test, name: Grace Hopper, tokenDigest: r-3, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2901-01-03T00:00:00Z')", expiresAt: !cel "timestamp('2901-12-31T00:00:00Z')", keptUntil: !cel "timestamp('2902-12-31T00:00:00Z')" }
+  - name: all
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2901-02-01T00:00:00Z')", search: "@records.test" } }
+  - { name: deleted, invoke: !ref call, inputs: { call: delete, realm: main, id: !cel "steps.first.result.invitation.id" } }
+  - { name: deletedAgain, invoke: !ref call, inputs: { call: delete, realm: main, id: !cel "steps.first.result.invitation.id" } }
+  - { name: gone, invoke: !ref call, inputs: { call: find, realm: main, key: { email: grace@records.test }, at: !cel "timestamp('2901-02-01T00:00:00Z')" } }
+  - { name: goneDigest, invoke: !ref call, inputs: { call: find, realm: main, key: { tokenDigest: r-3 }, at: !cel "timestamp('2901-02-01T00:00:00Z')" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        id: !cel "steps.first.result.invitation.id.matches('^inv_[0-9A-Za-z]{22}$')"
+        first: !cel "[steps.first.result.invitation.email, steps.first.result.invitation.name]"
+        sameRecord: !cel "[steps.resent.result.invitation.id == steps.first.result.invitation.id, steps.renamed.result.invitation.id == steps.first.result.invitation.id]"
+        kept: !cel "[steps.resent.result.invitation.name, string(steps.resent.result.invitation.createdAt)]"
+        replaced: !cel "[string(steps.byId.result.invitation.sentAt), string(steps.byId.result.invitation.expiresAt), steps.byId.result.invitation.invitedBy.subject, steps.byId.result.invitation.invitedBy.issuer]"
+        firstSender: !cel "steps.first.result.invitation.invitedBy.issuer == null"
+        found: !cel "[steps.oldDigest.result.invitation == null, steps.newDigest.result.invitation.id == steps.first.result.invitation.id, steps.typed.result.invitation.tokenDigest == 'r-2', steps.nobody.result.invitation == null, steps.noAddress.result.invitation == null]"
+        renamed: !cel "[steps.all.result.total, steps.all.result.invitations[0].name]"
+        deleted: !cel "[steps.deleted.result.deleted, steps.deletedAgain.result.deleted, steps.gone.result.invitation == null, steps.goneDigest.result.invitation == null]"
+      expected:
+        id: true
+        first: [grace@records.test, Grace]
+        sameRecord: [true, true]
+        kept: [Grace, "2901-01-01T00:00:00Z"]
+        replaced: ["2901-01-02T00:00:00Z", "2901-03-01T00:00:00Z", usr_other, "https://issuer.test"]
+        firstSender: true
+        found: [true, true, true, true, true]
+        renamed: [1, Grace Hopper]
+        deleted: [true, false, true, true]
+---
+# A record past its `keptUntil` is absent from every read, reclaimed or not, and its address starts a new one.
+kind: Telo.Sequence
+metadata: { name: lapse }
+steps:
+  - name: first
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: old@lapse.test, name: Old Name, tokenDigest: l-1, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2902-01-01T00:00:00Z')", expiresAt: !cel "timestamp('2902-01-08T00:00:00Z')", keptUntil: !cel "timestamp('2902-02-07T00:00:00Z')" }
+  - { name: lastMoment, invoke: !ref call, inputs: { call: find, realm: main, key: { tokenDigest: l-1 }, at: !cel "timestamp('2902-02-06T23:59:59Z')" } }
+  - { name: byId, invoke: !ref call, inputs: { call: find, realm: main, key: { id: !cel "steps.first.result.invitation.id" }, at: !cel "timestamp('2902-02-07T00:00:00Z')" } }
+  - { name: byEmail, invoke: !ref call, inputs: { call: find, realm: main, key: { email: old@lapse.test }, at: !cel "timestamp('2902-02-07T00:00:00Z')" } }
+  - { name: byDigest, invoke: !ref call, inputs: { call: find, realm: main, key: { tokenDigest: l-1 }, at: !cel "timestamp('2902-02-07T00:00:00Z')" } }
+  - name: listedBefore
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2902-02-06T23:59:59Z')", search: "@lapse.test" } }
+  - name: listedAfter
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2902-02-07T00:00:00Z')", search: "@lapse.test" } }
+  - name: again
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: old@lapse.test, tokenDigest: l-2, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2902-02-07T00:00:00Z')", expiresAt: !cel "timestamp('2902-12-31T00:00:00Z')", keptUntil: !cel "timestamp('2903-12-31T00:00:00Z')" }
+  - { name: fresh, invoke: !ref call, inputs: { call: find, realm: main, key: { email: old@lapse.test }, at: !cel "timestamp('2902-02-07T00:00:00Z')" } }
+  - { name: former, invoke: !ref call, inputs: { call: find, realm: main, key: { id: !cel "steps.first.result.invitation.id" }, at: !cel "timestamp('2902-02-07T00:00:00Z')" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        before: !cel "[steps.lastMoment.result.invitation != null, steps.listedBefore.result.total == 1]"
+        after: !cel "[steps.byId.result.invitation == null, steps.byEmail.result.invitation == null, steps.byDigest.result.invitation == null, steps.listedAfter.result.total == 0]"
+        anew: !cel "[steps.again.result.invitation.id != steps.first.result.invitation.id, steps.former.result.invitation == null, steps.fresh.result.invitation.name == null]"
+        createdAt: !cel "string(steps.fresh.result.invitation.createdAt)"
+      expected:
+        before: [true, true]
+        after: [true, true, true, true]
+        anew: [true, true, true]
+        createdAt: "2902-02-07T00:00:00Z"
+---
+# Sendings of one address at once, through two stores over the same records, leave one record with one id.
+kind: Telo.Sequence
+metadata: { name: racing }
+steps:
+  - name: together
+    invoke:
+      kind: Run.Projection
+      concurrency: 8
+      collection: !cel "[0, 1, 2, 3, 4, 5, 6, 7]"
+      steps:
+        - name: sent
+          if: !cel "item % 2 == 0"
+          then:
+            - name: one
+              invoke: !ref call
+              inputs:
+                call: save
+                realm: main
+                request: { email: race@racing.test, tokenDigest: !cel "'race-' + string(item)", invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2903-01-01T00:00:00Z')", expiresAt: !cel "timestamp('2903-01-08T00:00:00Z')", keptUntil: !cel "timestamp('2903-02-07T00:00:00Z')" }
+            - { name: oneId, value: !cel "steps.one.result.invitation.id" }
+          else:
+            - name: other
+              invoke: !ref replicaCall
+              inputs:
+                call: save
+                realm: main
+                request: { email: race@racing.test, tokenDigest: !cel "'race-' + string(item)", invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2903-01-01T00:00:00Z')", expiresAt: !cel "timestamp('2903-01-08T00:00:00Z')", keptUntil: !cel "timestamp('2903-02-07T00:00:00Z')" }
+            - { name: otherId, value: !cel "steps.other.result.invitation.id" }
+      outputs:
+        id: !cel "item % 2 == 0 ? steps.oneId.result : steps.otherId.result"
+  - name: left
+    invoke: !ref call
+    inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2903-01-02T00:00:00Z')", search: "@racing.test" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ids: !cel "steps.together.result.all(r, r.id == steps.left.result.invitations[0].id)"
+        records: !cel "steps.left.result.total"
+      expected: { ids: true, records: 1 }
+---
+# One address invited to two realms, through two stores over the same records, is two records; neither realm
+# reads or deletes the other's.
+kind: Telo.Sequence
+metadata: { name: realms }
+steps:
+  - name: main
+    invoke: !ref call
+    inputs:
+      call: save
+      realm: main
+      request: { email: both@realms.test, tokenDigest: m-1, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2904-01-01T00:00:00Z')", expiresAt: !cel "timestamp('2904-01-08T00:00:00Z')", keptUntil: !cel "timestamp('2904-02-07T00:00:00Z')" }
+  - name: other
+    invoke: !ref replicaCall
+    inputs:
+      call: save
+      realm: other
+      request: { email: both@realms.test, tokenDigest: o-1, invitedBy: { issuer: null, subject: usr_admin }, sentAt: !cel "timestamp('2904-01-01T00:00:00Z')", expiresAt: !cel "timestamp('2904-01-08T00:00:00Z')", keptUntil: !cel "timestamp('2904-02-07T00:00:00Z')" }
+  - { name: mainDigest, invoke: !ref call, inputs: { call: find, realm: main, key: { tokenDigest: m-1 }, at: !cel "timestamp('2904-01-02T00:00:00Z')" } }
+  - { name: otherDigest, invoke: !ref call, inputs: { call: find, realm: other, key: { tokenDigest: o-1 }, at: !cel "timestamp('2904-01-02T00:00:00Z')" } }
+  - { name: mainList, invoke: !ref call, inputs: { call: list, realm: main, listing: { at: !cel "timestamp('2904-01-02T00:00:00Z')", search: "@realms.test" } } }
+  - { name: otherList, invoke: !ref call, inputs: { call: list, realm: other, listing: { at: !cel "timestamp('2904-01-02T00:00:00Z')", search: "@realms.test" } } }
+  - { name: foreignId, invoke: !ref call, inputs: { call: find, realm: other, key: { id: !cel "steps.main.result.invitation.id" }, at: !cel "timestamp('2904-01-02T00:00:00Z')" } }
+  - { name: foreignDigest, invoke: !ref call, inputs: { call: find, realm: other, key: { tokenDigest: m-1 }, at: !cel "timestamp('2904-01-02T00:00:00Z')" } }
+  - { name: nobodyThere, invoke: !ref call, inputs: { call: find, realm: third, key: { email: both@realms.test }, at: !cel "timestamp('2904-01-02T00:00:00Z')" } }
+  - { name: foreignDelete, invoke: !ref call, inputs: { call: delete, realm: other, id: !cel "steps.main.result.invitation.id" } }
+  - { name: stillThere, invoke: !ref call, inputs: { call: find, realm: main, key: { email: both@realms.test }, at: !cel "timestamp('2904-01-02T00:00:00Z')" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        apart: !cel "steps.main.result.invitation.id != steps.other.result.invitation.id"
+        found: !cel "[steps.mainDigest.result.invitation.id == steps.main.result.invitation.id, steps.otherDigest.result.invitation.id == steps.other.result.invitation.id]"
+        totals: !cel "[steps.mainList.result.total, steps.otherList.result.total]"
+        foreign: !cel "[steps.foreignId.result.invitation == null, steps.foreignDigest.result.invitation == null, steps.nobodyThere.result.invitation == null]"
+        deleted: !cel "steps.foreignDelete.result.deleted"
+        kept: !cel "steps.stillThere.result.invitation.id == steps.main.result.invitation.id"
+      expected: { apart: true, found: [true, true], totals: [1, 1], foreign: [true, true, true], deleted: false, kept: true }

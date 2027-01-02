@@ -201,13 +201,13 @@ describe("input that makes no value yet", () => {
       type: async (note: Awaited<ReturnType<typeof noteEditor>>) => {
         await vi.waitFor(() => expect(note.shows()[2]).toBe("up"));
         await note.enter(2, "up >");
-        await note.page.commit(note.page.parts("input")[2], "enter");
+        await note.page.commit(note.page.parts("input")[2], "blur");
         await vi.waitFor(() => expect(note.page.parts("field-error")).toHaveLength(1));
       },
       typed: ["up >"],
       complete: async (note: Awaited<ReturnType<typeof noteEditor>>) => {
         await note.enter(2, "up > 1");
-        await note.page.commit(note.page.parts("input")[2], "enter");
+        await note.page.commit(note.page.parts("input")[2], "blur");
         await note.page.settle();
       },
       theirs: { expr: { metric: "down" } },

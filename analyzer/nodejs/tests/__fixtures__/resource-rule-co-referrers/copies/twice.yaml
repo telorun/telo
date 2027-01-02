@@ -1,0 +1,15 @@
+# Two consumers each writing a claim of one name on one bucket: both are refused, once each.
+kind: Telo.Application
+metadata: { name: CoReferrerCopiesTwice }
+imports: { Co: ../kinds, Copies: ./library }
+---
+kind: Co.Bucket
+metadata: { name: shared }
+---
+kind: Copies.Pair
+metadata: { name: left }
+claim: { kind: Co.Claim, bucket: !ref shared, name: main }
+---
+kind: Copies.Pair
+metadata: { name: right }
+claim: { kind: Co.Claim, bucket: !ref shared, name: main }

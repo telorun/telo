@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: BorrowedStoreNameDuplicate, version: 1.0.0 }
+imports:
+  Parts: ./parts
+  First: { source: ./borrowed-store, resources: { store: !ref Parts.store } }
+  Second: { source: ./borrowed-store, resources: { store: !ref Parts.store } }
+  Accounts: ../../..
+targets:
+  - { name: first, invoke: { kind: Accounts.SignIn, realm: !ref First.realm }, inputs: { identifier: ada, password: a long password } }
+  - { name: second, invoke: { kind: Accounts.SignIn, realm: !ref Second.realm }, inputs: { identifier: ada, password: a long password } }

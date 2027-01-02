@@ -24,7 +24,7 @@
 import { schemaNestingExceededSentence } from "../schema-validation.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
-import { expansionBody, expansionTagOf, isExpansionSentinel } from "@telorun/templating";
+import { isExpansionSentinel } from "@telorun/templating";
 import type { DefinitionRegistry } from "../definition-registry.js";
 import { writtenInlineName } from "../generated-name.js";
 import { isKindDocument } from "../kind-declaration.js";
@@ -42,6 +42,7 @@ import { kindRole, MAPPING_ROOT } from "../extends-resolution.js";
 import { resolveModuleReferences, type ResolvedModuleReference } from "./reference-resolution.js";
 import { extendingFold, writtenParents } from "../type-field-schema.js";
 import { renderValuePath, schemaReachGate, walkValueSchema, type ValuePath } from "../value-schema-walk.js";
+import { writtenBranches } from "../written-branches.js";
 import {
   handOverRules,
   migrationPointerSegments,
@@ -228,33 +229,10 @@ function replacedAt(value: unknown, path: ValuePath, replacement: unknown, deriv
   return copy;
 }
 
-/** The branch bodies an expansion construct stands for at its position. */
-function branchesOf(value: unknown, path: ValuePath): { value: unknown; path: ValuePath }[] {
-  if (!isExpansionSentinel(value)) return [];
-  const body = expansionBody(value);
-  const tag = expansionTagOf(value);
-  const out: { value: unknown; path: ValuePath }[] = [];
-  const at = (key: string) => {
-    if (body[key] !== undefined) out.push({ value: body[key], path: [...path, key] });
-  };
-  if (tag === "if") {
-    at("then");
-    at("else");
-  } else if (tag === "switch") {
-    if (isMigrationMap(body.cases)) {
-      for (const [key, branch] of Object.entries(body.cases)) out.push({ value: branch, path: [...path, "cases", key] });
-    }
-    at("default");
-  } else {
-    at("emit");
-  }
-  return out;
-}
-
 /** A value whose standing values are its branches, recursively. */
 function standingValues(value: unknown, path: ValuePath): { value: unknown; path: ValuePath }[] {
   if (!isExpansionSentinel(value)) return [{ value, path }];
-  return branchesOf(value, path).flatMap((b) => standingValues(b.value, b.path));
+  return writtenBranches(value, path).flatMap((b) => standingValues(b.value, b.path));
 }
 
 interface TypeTarget {
@@ -699,7 +677,7 @@ class ModuleStage {
       resolveRef: this.resolveRef,
       ...(owned.length === 0 ? { reaches: (s: Record<string, any>, root: Record<string, any>) => this.gate(s, root, this.resolveRef) } : {}),
       standing: (value, path) => {
-        if (isExpansionSentinel(value)) return branchesOf(value, path);
+        if (isExpansionSentinel(value)) return writtenBranches(value, path);
         return isOpaqueMigrationValue(value) ? [] : undefined;
       },
       visit: (visit) => {

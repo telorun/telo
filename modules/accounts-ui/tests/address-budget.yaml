@@ -1,0 +1,129 @@
+kind: Telo.Application
+metadata:
+  name: AccountsUiAddressBudget
+  version: 1.0.0
+  description: >-
+    One budget per client address is shared by sign-in, setup, sign-up and reset requests: a
+    session, a new administrator and any error give the unit back, and a spent budget is 429.
+imports:
+  Assert: ../../assert
+  Desk: ./__fixtures__/desk
+  Http: ../../http-server
+  HttpClient: ../../http-client
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref Desk.schema, !ref test]
+---
+kind: HttpClient.Request
+metadata: { name: request }
+throwOnHttpError: false
+---
+# The same POST `times` times from one address, answering the statuses that came and the last answer.
+kind: Telo.Sequence
+metadata: { name: repeat }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [path, body, address, times]
+    properties:
+      path: { type: string }
+      body: { type: object, additionalProperties: true }
+      address: { type: string }
+      times: { type: integer }
+      # A member of the body made different on every call, so no identifier is throttled by itself.
+      vary: { type: string }
+steps:
+  - { name: at, value: 0 }
+  - { name: statuses, value: !cel "[0].filter(n, false)" }
+  - name: every
+    while: !cel "steps.at.result < inputs.times"
+    do:
+      - name: sent
+        invoke: !ref request
+        inputs: !cel >-
+          {'url': 'http://127.0.0.1:' + string(ports.http) + '/api/account' + inputs.path, 'method': 'POST',
+           'headers': {'x-forwarded-for': inputs.address},
+           'body': 'vary' in inputs
+             ? inputs.body.transformMap(k, v, k == inputs.vary ? string(steps.at.result) + v : v)
+             : inputs.body}
+      - { name: statuses, value: !cel "steps.statuses.result + [steps.sent.result.status]" }
+      - { name: last, value: !cel "steps.sent.result" }
+      - { name: at, value: !cel "steps.at.result + 1" }
+outputs:
+  statuses: !cel "distinct(steps.statuses.result)"
+  body: !cel "steps.last.result.?body.orValue(null)"
+  retryAfter: !cel "steps.last.result.headers[?'retry-after'].orValue(null)"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    trustProxy: 1
+    mounts:
+      - { path: /api/account, mount: !ref Desk.boundedApi, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - name: wrongSetup
+    invoke: !ref repeat
+    inputs: { path: /setup, address: 192.0.2.9, times: 2, body: { identifier: ada, password: "correct horse battery", token: nope } }
+  - name: setup
+    invoke: !ref repeat
+    inputs: { path: /setup, address: 192.0.2.9, times: 1, body: { identifier: ada, password: "correct horse battery", token: setup-token-0123456789 } }
+  # Forty sessions from one office cost it nothing.
+  - name: successes
+    invoke: !ref repeat
+    inputs: { path: /sign-in, address: 192.0.2.1, times: 40, body: { identifier: ada, password: "correct horse battery" } }
+  - name: failures
+    invoke: !ref repeat
+    inputs: { path: /sign-in, address: 192.0.2.1, times: 30, vary: identifier, body: { identifier: nobody, password: "a wrong password" } }
+  - name: spent
+    invoke: !ref repeat
+    inputs: { path: /sign-in, address: 192.0.2.1, times: 1, body: { identifier: ada, password: "correct horse battery" } }
+  - name: sameCount
+    invoke: !ref repeat
+    inputs: { path: /password/reset-request, address: 192.0.2.1, times: 1, body: { email: ada@acme.example } }
+  - name: elsewhere
+    invoke: !ref repeat
+    inputs: { path: /sign-in, address: 192.0.2.2, times: 1, body: { identifier: ada, password: "correct horse battery" } }
+  # A request the operation refuses as invalid gives its unit back.
+  - name: invalid
+    invoke: !ref repeat
+    inputs: { path: /sign-up, address: 192.0.2.3, times: 35, body: { email: no-address } }
+  - name: signUps
+    invoke: !ref repeat
+    inputs: { path: /sign-up, address: 192.0.2.3, times: 30, vary: email, body: { email: "@acme.example" } }
+  - name: signUpSpent
+    invoke: !ref repeat
+    inputs: { path: /sign-up, address: 192.0.2.3, times: 1, body: { email: one@acme.example } }
+  - name: resets
+    invoke: !ref repeat
+    inputs: { path: /password/reset-request, address: 192.0.2.4, times: 30, body: { email: ghost@acme.example } }
+  - name: resetSpent
+    invoke: !ref repeat
+    inputs: { path: /password/reset-request, address: 192.0.2.4, times: 1, body: { email: ghost@acme.example } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        setup: !cel "[steps.wrongSetup.result.statuses, steps.setup.result.statuses]"
+        successes: !cel "steps.successes.result.statuses"
+        failures: !cel "steps.failures.result.statuses"
+        spent: !cel "[steps.spent.result.statuses, steps.spent.result.body, steps.spent.result.retryAfter]"
+        sameCount: !cel "steps.sameCount.result.statuses"
+        elsewhere: !cel "steps.elsewhere.result.statuses"
+        invalid: !cel "steps.invalid.result.statuses"
+        signUps: !cel "[steps.signUps.result.statuses, steps.signUpSpent.result.statuses]"
+        resets: !cel "[steps.resets.result.statuses, steps.resetSpent.result.statuses, steps.resetSpent.result.body.data.reason]"
+      expected:
+        setup: [[400], [204]]
+        successes: [204]
+        failures: [400]
+        spent: [[429], { type: "about:blank", title: Too Many Requests, status: 429, detail: Too many attempts. Try again later., data: { reason: throttled } }, "600"]
+        sameCount: [429]
+        elsewhere: [204]
+        invalid: [400]
+        signUps: [[204], [429]]
+        resets: [[204], [429], throttled]

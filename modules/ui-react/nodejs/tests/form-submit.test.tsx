@@ -289,6 +289,18 @@ describe("a record form's write", () => {
     expect([rendered.part("error-code").textContent, window.location.pathname]).toEqual(["ERR_UI_RESPONSE_INVALID", "/todos/new"]);
   });
 
+  it("draws the failure of its save beneath the fields, after the submit button", async () => {
+    rendered = await render({
+      path: "/",
+      answers: { "/api/todos": () => json({ detail: "Down." }, 503) },
+      pages: { "/": { title: "New", children: [formNode("/api/todos")] } },
+    });
+    await rendered.enter(rendered.part("input"), "Ship it");
+    await rendered.click(rendered.part("submit"));
+    const after = (node: Element) => rendered!.part("submit").compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect([rendered.part("error-code").textContent, after(rendered.part("error")) !== 0]).toEqual(["ERR_UI_REQUEST_FAILED", true]);
+  });
+
   it("keeps a body-less 2xx a success when onSuccess reads nothing of the answer", async () => {
     rendered = await render({
       path: "/",

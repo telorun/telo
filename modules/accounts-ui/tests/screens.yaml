@@ -1,0 +1,148 @@
+kind: Telo.Application
+metadata:
+  name: AccountsUiScreens
+  version: 1.0.0
+  description: >-
+    A page, link, button or field of the ready routers exists exactly where the realm has
+    the block its flow needs, every form setting a password reads the policy, the setup form asks for a token only where the realm does, their cards carry the `logo` once where one is given, and the
+    screens placed on their own start.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: read }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [port, path], properties: { port: { type: integer }, path: { type: string } } }
+steps:
+  - name: page
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ inputs.port }}/_telo/ui/page?path=${{ inputs.path }}" }
+outputs: { text: !cel "json(steps.page.result.body)" }
+---
+# What the card of a page somebody is not signed in on holds, and how often the page shows the logo.
+kind: Telo.Sequence
+metadata: { name: readCard }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [port, path], properties: { port: { type: integer }, path: { type: string } } }
+steps:
+  - name: page
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ inputs.port }}/_telo/ui/page?path=${{ inputs.path }}" }
+  - name: card
+    value: !cel "steps.page.result.body.children[1].cells[1].content.children"
+outputs:
+  logos: !cel "size(json(steps.page.result.body).split('Desk mark')) - 1"
+  firstRow: !cel "steps.card.result[0].center[0].text.message[0]"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ./__fixtures__/screens/telo.yaml
+    ports: { http: 0 }
+targets: [!ref desk]
+steps:
+  - name: app
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/_telo/ui/app" }
+  - { name: full, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /in } }
+  - { name: bare, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /bare-in } }
+  - { name: workshop, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /workshop-in } }
+  - { name: workshopSignUp, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /workshop-in/sign-up } }
+  - { name: signUp, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/sign-up } }
+  - { name: users, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /users } }
+  - { name: newUser, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /users/-/new } }
+  - { name: workshopNewUser, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /workshop-users/-/new } }
+  - { name: person, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: "/users/%7Bsubject%7D" } }
+  - { name: workshopPerson, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: "/workshop-users/%7Bsubject%7D" } }
+  - { name: invitations, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /invitations } }
+  - { name: invite, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /invitations/-/new } }
+  - { name: account, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /me } }
+  - { name: own, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /own/account } }
+  - { name: ownUsers, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /own/users } }
+  - { name: polish, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: "/workshop-in/sign-up&lang=pl" } }
+  - { name: logoSignIn, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /in } }
+  - { name: logoSignUp, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/sign-up } }
+  - { name: logoClaim, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/sign-up/t } }
+  - { name: logoForgot, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/forgot-password } }
+  - { name: logoReset, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/reset-password/t } }
+  - { name: logoInvitation, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/invitation/t } }
+  - { name: logoConfirm, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/confirm-email/t } }
+  - { name: logoSetup, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/setup } }
+  - { name: plainSignIn, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /bare-in } }
+  - { name: plainSignUp, invoke: !ref readCard, inputs: { port: !cel "resources.desk.status.ports.http", path: /workshop-in/sign-up } }
+  - { name: guardedSetup, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/setup } }
+  - { name: openSetup, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /claim-in/setup } }
+  - { name: myPassword, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /me/password } }
+  - { name: claimPage, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/sign-up/t } }
+  - { name: resetPage, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/reset-password/t } }
+  - { name: invitationPage, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/invitation/t } }
+  - { name: forgot, invoke: !ref read, inputs: { port: !cel "resources.desk.status.ports.http", path: /in/forgot-password } }
+  - name: signUp1
+    invoke: { kind: HttpClient.Request }
+    inputs: &grace
+      method: POST
+      url: !interpolate "http://127.0.0.1:${{ resources.desk.status.ports.http }}/api/workshop/sign-up?lang=pl"
+      body: { username: grace, password: a very long passphrase }
+  - name: taken
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs: *grace
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.app.result.body.pages.map(p, p.path)"
+        signIn: !cel "[[steps.full.result.text, steps.workshop.result.text, steps.bare.result.text].map(t, t.contains('Forgot your password?')), [steps.full.result.text, steps.workshop.result.text, steps.bare.result.text].map(t, t.contains('Create an account')), [steps.full.result.text, steps.workshop.result.text, steps.bare.result.text].map(t, t.contains('\"property\":\"persistent\"') )]"
+        signUp: !cel "[steps.signUp.result.text.contains('\"email\"'), steps.workshopSignUp.result.text.contains('\"username\"')]"
+        autocomplete: !cel "[steps.full.result.text.contains('current-password'), steps.workshopSignUp.result.text.contains('new-password')]"
+        users: !cel "[steps.users.result.text.contains('Add user'), steps.users.result.text.contains('disabled')]"
+        invite: !cel "[steps.newUser.result.text, steps.workshopNewUser.result.text].map(t, [t.contains('/api/users/invitations'), t.contains('Create user')])"
+        invitations: !cel "['/api/users/invitations', 'Send again', 'Revoke this invitation? Its link stops working.', '\"expired\"', 'Invite'].map(t, steps.invitations.result.text.contains(t))"
+        inviteForm: !cel "[steps.invite.result.text.contains('/api/users/invitations'), steps.invite.result.text.contains('Invite somebody')]"
+        roles: !cel "[steps.person.result.text.contains('/api/roles'), steps.workshopPerson.result.text.contains('/api/roles')]"
+        account: !cel "steps.account.result.text.contains('/api/account/email/change')"
+        own: !cel "['/sign-in', '/sign-up', '/password/reset-request', '/setup', '/profile', '/password/change', '/sessions/end-others'].map(p, steps.own.result.text.contains('/api/account' + p))"
+        ownUsers: !cel "[steps.ownUsers.result.text.contains('/api/users'), steps.ownUsers.result.text.contains('/api/users/invitations')]"
+        polish: !cel "steps.polish.result.text.contains('Nazwa użytkownika')"
+        policy: !cel >-
+          [[steps.workshopSignUp, '/api/workshop/password/policy'], [steps.guardedSetup, '/api/account/password/policy'],
+           [steps.myPassword, '/api/account/password/policy'], [steps.claimPage, '/api/account/password/policy'],
+           [steps.resetPage, '/api/account/password/policy'], [steps.invitationPage, '/api/account/password/policy'],
+           [steps.newUser, '/api/users/-/password-policy'], [steps.person, '/api/users/-/password-policy']]
+           .map(p, p[0].result.text.contains(p[1]))
+        noPolicy: !cel "[steps.full, steps.signUp, steps.forgot].map(s, s.result.text.contains('password-policy') || s.result.text.contains('password/policy'))"
+        refusal: !cel "steps.taken.result.body.detail"
+        setup: !cel "[steps.guardedSetup.result.text, steps.openSetup.result.text].map(t, [t.contains('\"property\":\"token\"'), t.contains('Setup token'), t.contains('Create the administrator')])"
+        logo: !cel "[steps.logoSignIn.result, steps.logoSignUp.result, steps.logoClaim.result, steps.logoForgot.result, steps.logoReset.result, steps.logoInvitation.result, steps.logoConfirm.result, steps.logoSetup.result]"
+        plain: !cel "[steps.plainSignIn.result, steps.plainSignUp.result]"
+      expected:
+        pages: [/own/account, /own/users, "/people/{user}", /in, /in/sign-up, "/in/sign-up/{token}", /in/forgot-password, "/in/reset-password/{token}", "/in/invitation/{token}", "/in/confirm-email/{token}", /in/setup, /bare-in, /workshop-in, /workshop-in/sign-up, /claim-in, /claim-in/setup, /me, /me/password, /me/sessions, /users, /users/-/new, "/users/{subject}", /invitations, /invitations/-/new, /workshop-users, /workshop-users/-/new, "/workshop-users/{subject}"]
+        signIn: [[true, false, false], [true, true, false], [true, false, false]]
+        signUp: [true, true]
+        autocomplete: [true, true]
+        users: [true, true]
+        invite: [[false, true], [false, true]]
+        invitations: [true, true, true, true, true]
+        inviteForm: [true, true]
+        roles: [true, false]
+        account: true
+        own: [true, true, true, true, true, true, true]
+        ownUsers: [true, false]
+        polish: true
+        policy: [true, true, true, true, true, true, true, true]
+        noPolicy: [false, false, false]
+        refusal: Ktoś już używa tej nazwy. Wybierz inną.
+        setup: [[true, true, true], [false, false, true]]
+        logo:
+          - &logo { logos: 1, firstRow: Desk mark }
+          - *logo
+          - *logo
+          - *logo
+          - *logo
+          - *logo
+          - *logo
+          - *logo
+        plain: [{ logos: 0, firstRow: Sign in }, { logos: 0, firstRow: Create an account }]

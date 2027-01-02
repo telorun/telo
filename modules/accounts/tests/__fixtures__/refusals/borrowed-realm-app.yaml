@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: BorrowedRealmApp, version: 1.0.0 }
+imports:
+  Accounts: ../../..
+  Parts: ./parts
+  Borrowed: { source: ./borrowed-realm, resources: { realm: !ref realm } }
+targets: [{ name: ask, invoke: !ref Borrowed.requestReset, inputs: { email: ada@acme.example } }]
+---
+kind: Accounts.Realm
+metadata: { name: realm }
+name: bare
+users: !ref Parts.users
+sessions: !ref Parts.sessions
+store: !ref Parts.store
+passwords: { hasher: !ref Parts.hasher, budget: !ref Parts.budget }

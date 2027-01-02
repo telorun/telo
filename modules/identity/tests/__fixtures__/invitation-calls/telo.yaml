@@ -1,0 +1,22 @@
+kind: Telo.Library
+metadata:
+  name: IdentityInvitationCalls
+  version: 1.0.0
+  description: >-
+    Test fixture: one call of an invitation store through the reader the owner of a flow uses.
+imports: { Identity: ../../.. }
+exports: { kinds: [Call] }
+---
+kind: Telo.Definition
+metadata: { name: Call }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./call.mjs#Call]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Identity.InvitationStore, use: dependency } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: true, required: [call, realm], properties: { call: { type: string, enum: [save, find, list, delete] }, realm: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }

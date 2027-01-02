@@ -145,7 +145,8 @@
     [data-telo-part="press"] ~ * :is(a, button, input, select, textarea, label, summary, [tabindex], [contenteditable]):not([data-telo-part="press"])) { position: relative; }
   /* A bar: its start, its centre and its end in three columns, the centre
      centred whatever the sides hold (the start taking the room of an empty
-     one); below the breakpoint the regions wrap. */
+     one); below the breakpoint the regions wrap, an empty one takes no room and
+     the centre the room the others leave. */
   [data-telo-part="bar"] { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-width: 0; }
   [data-telo-part="bar"]:has(> [data-telo-part="bar-center"]:empty) { grid-template-columns: minmax(0, 1fr) 0 auto; }
   [data-telo-part="bar-start"],
@@ -154,6 +155,8 @@
   [data-telo-part="bar-center"] { justify-content: center; }
   [data-telo-part="bar-end"] { justify-content: flex-end; }
   [data-compact] [data-telo-part="bar"] { display: flex; flex-wrap: wrap; }
+  [data-compact] [data-telo-part="bar"] > :empty { display: none; }
+  [data-compact] [data-telo-part="bar-center"] { flex: 1 1 auto; }
   [data-compact] [data-telo-part="bar-end"] { margin-inline-start: auto; }
   [data-telo-part="badge"] { display: inline-flex; align-items: center; white-space: nowrap; }
   [data-telo-part="image"],
@@ -322,6 +325,12 @@
 
   [data-telo-part="field"],
   [data-telo-part="filter"] { display: flex; flex-direction: column; }
+  /* A password box beside its eye, everything else of the field across both; a theme runs the box on
+     under the eye. */
+  :is([data-telo-part="field"], [data-telo-part="filter"]):has(> [data-telo-part="field-reveal"]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0; align-items: center; }
+  :is([data-telo-part="field"], [data-telo-part="filter"]):has(> [data-telo-part="field-reveal"]) > :not(:has(+ [data-telo-part="field-reveal"]), [data-telo-part="field-reveal"]) { grid-column: 1 / -1; }
+  /* A browser's own eye would be a second one. */
+  ::-ms-reveal { display: none; }
   /* A group of fields stacks them as a form does; a picker shows what is
      chosen beside the button choosing it. */
   [data-telo-part="field-group"] { display: flex; flex-direction: column; min-width: 0; }
@@ -394,7 +403,7 @@
   [data-telo-part="surface-body"] { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   [data-telo-part="surface-body"] [data-telo-part="form"] { flex: 1 0 auto; }
   [data-telo-part="surface-close"] { position: absolute; }
-  [data-telo-part="surface"] [data-telo-part="form-actions"] { position: sticky; bottom: 0; justify-content: flex-end; margin-top: auto; }
+  [data-telo-part="surface"] [data-telo-part="form-actions"]:not(:where([data-telo-part="surface"] [data-telo-part="card"] *)) { position: sticky; bottom: 0; justify-content: flex-end; margin-top: auto; }
 
   /* A panel sits beside the records and the pager, under the toolbar. */
   [data-telo-part="listing-main"] { display: flex; flex-direction: column; min-width: 0; }
@@ -495,4 +504,9 @@
   [data-telo-part="split"][data-fill="true"] { align-items: stretch; }
   :is([data-telo-part="aside"], [data-telo-part="split-content"])[data-fill="true"]:not([data-state="compact"], :has([data-fill="true"]:not([hidden] *))) { height: 0; min-height: 100%; overflow-y: auto; }
   [data-telo-part="chat"][data-fill="true"] { height: auto; }
+  /* A list field's chosen values as chips before the box typed into: the box
+     grows line by line with them, and only one long label is cut. */
+  [data-telo-part="chips"] { display: flex; flex-wrap: wrap; align-items: center; box-sizing: border-box; width: 100%; min-width: 0; }
+  [data-telo-part="chip"] { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+  [data-telo-part="chip"] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

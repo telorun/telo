@@ -5,7 +5,7 @@ sidebar_label: Authz — PostgreSQL
 
 # `AuthzPostgres`
 
-> Examples assume this module is imported under alias `Store`, `authz` under `Authz` (for the declared kinds and `GetEffectivePermissions`; the role and assignment operations, `Permissions` and `RbacPolicy` are re-exported under `Store`) and `postgres` under `Postgres`.
+> Examples assume this module is imported under alias `Store`, `authz` under `Authz` (for the declared kinds, `GetEffectivePermissions` and `ListAssignableRoles`; the role and assignment operations, `Permissions` and `RbacPolicy` are re-exported under `Store`) and `postgres` under `Postgres`.
 
 What a store guarantees, how a write behaves and how a listing pages are [`authz-sql`'s](https://hub.telo.run/module/oci/ghcr.io/telorun/authz-sql/); this page is what is particular to PostgreSQL.
 

@@ -388,7 +388,7 @@ schema:
         type: string
         enum:
           [
-          TextInput, NumberInput, TextArea, DateInput, DateTimeInput, TimeInput, TagsInput, FileInput,
+          TextInput, PasswordInput, NumberInput, TextArea, DateInput, DateTimeInput, TimeInput, TagsInput, FileInput,
           DateRangeInput, RangeCalendar, Checkbox, Switch, Slider, OptionGroup, Select, MultiSelect, Combobox, Listbox,
           Dialog, Drawer, Popover, Confirmation, Menu, Tooltip, Toaster, Navigation, Tabs, Icon,
           ]

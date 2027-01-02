@@ -1,0 +1,12 @@
+# Hands a library an API whose realm another library owns.
+kind: Telo.Application
+metadata: { name: Crossing, version: 1.0.0 }
+imports:
+  Acme: ../acme
+  Owner: ../owner
+  Screens: { source: ../screens, resources: { api: !ref api } }
+targets: [!ref Screens.pages]
+---
+kind: Acme.Api
+metadata: { name: api }
+realm: !ref Owner.realm

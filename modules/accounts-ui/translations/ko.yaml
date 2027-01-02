@@ -1,0 +1,109 @@
+# accounts-ui's texts in Korean.
+kind: Telo.TextTranslations
+metadata: { name: koreanTranslations }
+lang: ko
+texts:
+  - { text: "Name or email", translation: "이름 또는 이메일" }
+  - { text: "Password", translation: "비밀번호" }
+  - { text: "Remember me", translation: "로그인 상태 유지" }
+  - { text: "Username", translation: "사용자 이름" }
+  - { text: "Email", translation: "이메일" }
+  - { text: "Name", translation: "이름" }
+  - { text: "New password", translation: "새 비밀번호" }
+  - { text: "Setup token", translation: "설정 토큰" }
+  - { text: "Current password", translation: "현재 비밀번호" }
+  - { text: "Signed in", translation: "로그인 시각" }
+  - { text: "Last used", translation: "마지막 사용" }
+  - { text: "Device", translation: "기기" }
+  - { text: "Address", translation: "주소" }
+  - { text: "This device", translation: "이 기기" }
+  - { text: "Disabled", translation: "비활성화됨" }
+  - { text: "Created", translation: "생성일" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "비밀번호가 너무 깁니다. 더 짧은 것을 선택하세요." }
+  - { text: "This person no longer exists.", translation: "이 사용자는 더 이상 존재하지 않습니다." }
+  - { text: "Somebody already signs in with this name or address.", translation: "이 이름이나 주소로 이미 로그인하는 사용자가 있습니다." }
+  - { text: "This is not possible right now. Try again later.", translation: "지금은 할 수 없습니다. 나중에 다시 시도하세요." }
+  - { text: "Too many attempts. Try again later.", translation: "시도가 너무 많습니다. 나중에 다시 시도하세요." }
+  - { text: "This account is disabled.", translation: "비활성화된 계정입니다." }
+  - { text: "The name or the password is not right.", translation: "이름 또는 비밀번호가 올바르지 않습니다." }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "이미 사용 중인 이름입니다. 다른 이름을 선택하세요." }
+  - { text: "You cannot sign up here with this name or address.", translation: "이 이름이나 주소로는 여기에서 가입할 수 없습니다." }
+  - { text: "This link no longer works. Ask for a new one.", translation: "이 링크는 더 이상 작동하지 않습니다. 새 링크를 요청하세요." }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "이 초대는 더 이상 유효하지 않습니다. 보낸 사람에게 새 초대를 요청하세요." }
+  - { text: "Somebody already signs in with this address.", translation: "이 주소로 이미 로그인하는 사용자가 있습니다." }
+  - { text: "The setup token is not right.", translation: "설정 토큰이 올바르지 않습니다." }
+  - { text: "Setup is closed: this application has its administrator.", translation: "설정이 종료되었습니다. 이 애플리케이션에는 관리자가 있습니다." }
+  - { text: "This name is already in use. Choose another one.", translation: "이 이름은 이미 사용 중입니다. 다른 이름을 선택하세요." }
+  - { text: "The current password is not right.", translation: "현재 비밀번호가 올바르지 않습니다." }
+  - { text: "This person holds permissions you do not.", translation: "이 사용자는 회원님에게 없는 권한을 가지고 있습니다." }
+  - { text: "You cannot disable or delete your own account.", translation: "자신의 계정은 비활성화하거나 삭제할 수 없습니다." }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "초대가 전송되지 않았을 수 있습니다. 주소를 확인하고 다시 초대하세요." }
+  - { text: "Sign in", translation: "로그인" }
+  - { text: "Sign up", translation: "가입하기" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "이 주소로 가입할 수 있다면 링크가 전송됩니다. 1분 후에도 없나요? 다시 요청하세요." }
+  - { text: "Send the link", translation: "링크 보내기" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "이 주소의 계정이 있다면 링크가 전송됩니다. 1분 후에도 없나요? 다시 요청하세요." }
+  - { text: "Create the administrator", translation: "관리자 만들기" }
+  - { text: "The administrator is created.", translation: "관리자가 생성되었습니다." }
+  - { text: "Saved.", translation: "저장했습니다." }
+  - { text: "Change address", translation: "주소 변경" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "사용 중이 아닌 주소라면 링크가 전송됩니다. 1분 후에도 없나요? 다시 요청하세요." }
+  - { text: "You sign in as {$identifier}.", translation: "{$identifier}(으)로 로그인합니다." }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "새 주소가 로그인 이름 {$identifier}을(를) 대체합니다." }
+  - { text: "Sign out", translation: "로그아웃" }
+  - { text: "Change password", translation: "비밀번호 변경" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "비밀번호를 변경했습니다. 다른 기기에서 로그아웃되었습니다." }
+  - { text: "This is the device you are using.", translation: "지금 사용 중인 기기입니다." }
+  - { text: "Sign out everywhere else", translation: "다른 모든 곳에서 로그아웃" }
+  - { text: "Signed out everywhere else.", translation: "다른 모든 곳에서 로그아웃했습니다." }
+  - { text: "Invite", translation: "초대" }
+  - { text: "Invitation sent.", translation: "초대를 보냈습니다." }
+  - { text: "Create user", translation: "사용자 만들기" }
+  - { text: "User created.", translation: "사용자를 만들었습니다." }
+  - { text: "Set password", translation: "비밀번호 설정" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "비밀번호를 설정했습니다. 해당 사용자는 모든 곳에서 로그아웃되었습니다." }
+  - { text: "Setting a password signs the person out everywhere.", translation: "비밀번호를 설정하면 해당 사용자는 모든 곳에서 로그아웃됩니다." }
+  - { text: "Sign out everywhere", translation: "모든 곳에서 로그아웃" }
+  - { text: "Signed out everywhere.", translation: "모든 곳에서 로그아웃했습니다." }
+  - { text: "Delete user", translation: "사용자 삭제" }
+  - { text: "Delete this user? This cannot be undone.", translation: "이 사용자를 삭제할까요? 되돌릴 수 없습니다." }
+  - { text: "User deleted.", translation: "사용자를 삭제했습니다." }
+  - { text: "Forgot your password?", translation: "비밀번호를 잊으셨나요?" }
+  - { text: "Create an account", translation: "계정 만들기" }
+  - { text: "Back to sign in", translation: "로그인으로 돌아가기" }
+  - { text: "Finish signing up", translation: "가입 완료하기" }
+  - { text: "Create account", translation: "계정 생성" }
+  - { text: "Ask for a new link", translation: "새 링크 요청" }
+  - { text: "Set a new password", translation: "새 비밀번호 설정" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "비밀번호가 변경되었습니다. 새 비밀번호로 로그인하세요." }
+  - { text: "Accept your invitation", translation: "초대 수락하기" }
+  - { text: "Accept", translation: "수락" }
+  - { text: "Confirm your address", translation: "주소 확인" }
+  - { text: "The address replaces the name you sign in with.", translation: "이 주소가 로그인 이름을 대체합니다." }
+  - { text: "Confirm address", translation: "주소 확인하기" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "주소가 확인되었습니다. 이제부터 이 주소로 로그인하세요." }
+  - { text: "First administrator", translation: "첫 번째 관리자" }
+  - { text: "Your account", translation: "내 계정" }
+  - { text: "Your devices", translation: "내 기기" }
+  - { text: "Users", translation: "사용자" }
+  - { text: "Add user", translation: "사용자 추가" }
+  - { text: "Open the user", translation: "사용자 열기" }
+  - { text: "User", translation: "사용자" }
+  - { text: "Invitations", translation: "초대" }
+  - { text: "Invite somebody", translation: "사용자 초대" }
+  - { text: "Sent", translation: "보낸 시각" }
+  - { text: "Expires", translation: "만료 시각" }
+  - { text: "Expired", translation: "만료됨" }
+  - { text: "Send again", translation: "다시 보내기" }
+  - { text: "Revoke", translation: "취소하기" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "이 초대를 취소할까요? 초대 링크를 더 이상 사용할 수 없습니다." }
+  - { text: "Invitation revoked.", translation: "초대를 취소했습니다." }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "이 초대는 더 이상 열려 있지 않습니다. 페이지를 새로고침하세요." }
+  - { text: "You do not have access to this.", translation: "여기에 액세스할 권한이 없습니다." }
+  - { text: "The password needs at least {$limit} characters.", translation: "비밀번호는 {$limit}자 이상이어야 합니다." }
+  - { text: "The password needs a letter.", translation: "비밀번호에 글자가 필요합니다." }
+  - { text: "The password needs an uppercase letter.", translation: "비밀번호에 대문자가 필요합니다." }
+  - { text: "The password needs a lowercase letter.", translation: "비밀번호에 소문자가 필요합니다." }
+  - { text: "The password needs a digit.", translation: "비밀번호에 숫자가 필요합니다." }
+  - { text: "The password needs a symbol or a space.", translation: "비밀번호에 기호나 공백이 필요합니다." }
+  - { text: "{$name}", translation: "{$name}" }

@@ -67,4 +67,5 @@ describe("the shell's layout", () => {
     }
     expect([declared(header).display, declared(footer).display]).toEqual(["block", "block"]);
   });
+
 });

@@ -1,0 +1,17 @@
+# The built-in mails in Japanese.
+kind: Self.Translations
+metadata: { name: japaneseTranslations }
+lang: ja
+messages:
+  signUpSubject: "{$host} のメールアドレスの確認"
+  signUpText: "登録を完了するには、次のリンクを開いてください： {$link} — お心当たりがない場合は、このメールを無視してください。"
+  accountExistsSubject: "{$host} のアカウントはすでに登録されています"
+  accountExistsText: "このメールアドレスで新規登録の操作がありました。このアドレスのアカウントはすでに存在します。こちらからログインしてください： {$link}"
+  invitationSubject: "{$host} への招待"
+  invitationText: "招待を承諾するには、次のリンクを開いてください： {$link}"
+  passwordResetSubject: "{$host} の新しいパスワードの設定"
+  passwordResetText: "新しいパスワードを設定するには、次のリンクを開いてください： {$link} — お心当たりがない場合は、このメールを無視してください。パスワードは変更されていません。"
+  emailChangeSubject: "{$host} の新しいメールアドレスの確認"
+  emailChangeText: "今後このメールアドレスでログインするには、次のリンクを開いてください： {$link} — お心当たりがない場合は、このメールを無視してください。"
+  emailChangedSubject: "{$host} のメールアドレスが変更されました"
+  emailChangedText: "{$host} のアカウントのログイン用メールアドレスが別のアドレスに変更され、このアドレスではログインできなくなりました。お心当たりがない場合は、第三者がアカウントを使用している可能性があります。{$host} の運営者にご連絡ください。"

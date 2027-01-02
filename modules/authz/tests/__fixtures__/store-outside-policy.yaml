@@ -40,3 +40,13 @@ kind: Authz.Assign
 metadata: { name: assignElsewhere }
 store: !ref otherAssignments
 policy: !ref rbac
+---
+kind: Authz.DeleteRole
+metadata: { name: deleteElsewhere }
+store: !ref otherRoles
+policy: !ref rbac
+---
+kind: Authz.Unassign
+metadata: { name: unassignElsewhere }
+store: !ref otherAssignments
+policy: !ref rbac

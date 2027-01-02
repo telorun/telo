@@ -1,0 +1,32 @@
+# authz-ui's texts in Ukrainian.
+kind: Telo.TextTranslations
+metadata: { name: ukrainianTranslations }
+lang: uk
+texts:
+  - { text: "Name", translation: "Назва" }
+  - { text: "Description", translation: "Опис" }
+  - { text: "Permissions", translation: "Дозволи" }
+  - { text: "Editable", translation: "Можна редагувати" }
+  - { text: "Issuer", translation: "Видавець" }
+  - { text: "Person", translation: "Користувач" }
+  - { text: "Role", translation: "Роль" }
+  - { text: "Roles", translation: "Ролі" }
+  - { text: "New role", translation: "Нова роль" }
+  - { text: "Open the role", translation: "Відкрити роль" }
+  - { text: "Add role", translation: "Додати роль" }
+  - { text: "Remove", translation: "Прибрати" }
+  - { text: "Delete role", translation: "Видалити роль" }
+  - { text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", translation: "Роль — це іменований набір дозволів. Відкрийте роль, щоб побачити, що вона дозволяє. Ролі, які не можна редагувати, задані застосунком." }
+  - { text: "Role {$role}", translation: "Роль {$role}" }
+  - { text: "Role created.", translation: "Роль створено." }
+  - { text: "Role saved.", translation: "Роль збережено." }
+  - { text: "Role deleted.", translation: "Роль видалено." }
+  - { text: "No roles yet.", translation: "Ролей ще немає." }
+  - { text: "Delete this role? Everyone holding it loses what it allows.", translation: "Видалити цю роль? Усі, хто її має, втратять те, що вона дозволяє." }
+  - { text: "The application fixes this role. It cannot be changed here.", translation: "Цю роль задано застосунком. Тут її змінити не можна." }
+  - { text: "This is not possible right now. Try again later.", translation: "Зараз це неможливо. Спробуйте пізніше." }
+  - { text: "This role no longer exists.", translation: "Цієї ролі більше немає." }
+  - { text: "This change grants or takes away permissions you do not hold.", translation: "Ця зміна надає або забирає дозволи, яких у вас немає." }
+  - { text: "A role with this name already exists.", translation: "Роль із такою назвою вже є." }
+  - { text: "A permission chosen here no longer exists. Reload the page and try again.", translation: "Одного з вибраних дозволів більше немає. Оновіть сторінку та спробуйте ще раз." }
+  - { text: "You do not have access to this.", translation: "У вас немає до цього доступу." }

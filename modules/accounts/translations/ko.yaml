@@ -1,0 +1,17 @@
+# The built-in mails in Korean.
+kind: Self.Translations
+metadata: { name: koreanTranslations }
+lang: ko
+messages:
+  signUpSubject: "{$host} 이메일 주소를 확인해 주세요"
+  signUpText: "가입을 완료하려면 다음 링크를 여세요: {$link} — 직접 요청하지 않으셨다면 이 메일을 무시하세요."
+  accountExistsSubject: "{$host}에 이미 계정이 있습니다"
+  accountExistsText: "누군가(아마도 본인)가 이 주소로 가입을 시도했습니다. 이 주소에는 이미 계정이 있습니다. 여기에서 로그인하세요: {$link}"
+  invitationSubject: "{$host}에 초대되었습니다"
+  invitationText: "초대를 수락하려면 다음 링크를 여세요: {$link}"
+  passwordResetSubject: "{$host}의 새 비밀번호를 설정하세요"
+  passwordResetText: "새 비밀번호를 설정하려면 다음 링크를 여세요: {$link} — 직접 요청하지 않으셨다면 이 메일을 무시하세요. 비밀번호는 변경되지 않았습니다."
+  emailChangeSubject: "{$host}의 새 이메일 주소를 확인해 주세요"
+  emailChangeText: "앞으로 이 주소로 로그인하려면 다음 링크를 여세요: {$link} — 직접 요청하지 않으셨다면 이 메일을 무시하세요."
+  emailChangedSubject: "{$host}의 이메일 주소가 변경되었습니다"
+  emailChangedText: "{$host} 계정의 로그인 주소가 다른 주소로 변경되어 이 주소로는 더 이상 로그인할 수 없습니다. 직접 변경하지 않으셨다면 다른 사람이 계정을 사용하고 있을 수 있으니 {$host} 운영자에게 문의하세요."

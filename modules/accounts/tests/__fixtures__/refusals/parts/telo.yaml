@@ -1,0 +1,76 @@
+# What a realm is wired from, for fixtures that vary only the realm.
+kind: Telo.Library
+metadata: { name: Parts, version: 1.0.0, description: Fixture users, sessions, hasher, budget, mailbox and stored roles and assignments. }
+imports:
+  AuthzSqlite: ../../../../../authz-sqlite
+  CacheMemory: ../../../../../cache-memory
+  Crypto: ../../../../../crypto
+  Identity: ../../../../../identity
+  KvStoreMemory: ../../../../../kv-store-memory
+  Mail: ../../../../../mail
+  RateLimit: ../../../../../rate-limit
+  Session: ../../../../../session
+  SQLite: ../../../../../sqlite
+exports: { resources: [users, invitations, sessions, store, hasher, budget, mailbox, permissions, storedRoles, storedAssignments] }
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: Identity.MemoryInvitationStore
+metadata: { name: invitations }
+---
+kind: KvStoreMemory.Store
+metadata: { name: store }
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: !ref store
+name: web
+idleTimeout: 30m
+absoluteLifetime: 12h
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+---
+kind: RateLimit.Budget
+metadata: { name: budget }
+store: { kind: CacheMemory.Store }
+limit: 5
+window: 15m
+---
+kind: Mail.Capture
+metadata: { name: mailbox }
+---
+kind: AuthzSqlite.Permissions
+metadata: { name: permissions }
+permissions: { users.manage: {} }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AuthzSqlite.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: AuthzSqlite.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref roleTable, !ref assignmentTable]
+---
+kind: AuthzSqlite.RoleStore
+metadata: { name: storedRoles }
+connection: !ref db
+schema: !ref appSchema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: AuthzSqlite.AssignmentStore
+metadata: { name: storedAssignments }
+connection: !ref db
+schema: !ref appSchema
+table: !ref assignmentTable

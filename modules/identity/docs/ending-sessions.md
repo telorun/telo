@@ -2,6 +2,8 @@
 
 `UpdateUser` (disabling), `DeleteUser` and `SetPassword` change what the next password login does. They end nothing already issued: sessions, API keys and bearer tokens held by the subject stay valid until they end, because ending a credential belongs to whoever issued it.
 
+The flows of the [`accounts`](https://hub.telo.run/module/oci/ghcr.io/telorun/accounts/) module end sessions themselves: `Accounts.UpdateUser` disabling, `Accounts.DeleteUser`, `Accounts.SetUserPassword`, `Accounts.ResetPassword` and `Accounts.ChangePassword` need no step of their own for sessions. API keys and tokens of other modules stay yours to end.
+
 For an account takeover, as for a disable, end them in the same flow with a `Telo.Sequence`:
 
 ```yaml

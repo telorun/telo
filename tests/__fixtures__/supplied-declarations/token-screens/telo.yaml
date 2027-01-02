@@ -1,0 +1,11 @@
+# A ready token router over a realm its importer supplies; it has a `mode` of its own.
+kind: Telo.Library
+metadata: { name: TokenScreens, version: 1.0.0, description: Test fixture token router over a supplied realm. }
+imports: { Acme: ../acme }
+variables: { mode: { type: string, enum: [open, closed], default: closed } }
+resources: { realm: { kind: Acme.Realm } }
+exports: { resources: [pages] }
+---
+kind: Acme.TokenRouter
+metadata: { name: pages }
+realm: !ref realm

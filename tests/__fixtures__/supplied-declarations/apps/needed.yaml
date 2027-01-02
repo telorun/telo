@@ -1,0 +1,19 @@
+# Hands a library a realm whose mode a need of this application decides, and
+# runs a router over a need of its own library, supplied by one import alone.
+kind: Telo.Application
+metadata: { name: Needed, version: 1.0.0 }
+imports:
+  Acme: ../acme
+  ModeScreens: { source: ../mode-screens, resources: { realm: !ref realm } }
+  Placed: { source: ../placed, needs: { place: !ref place } }
+  Bare: ../placed
+needs: { place: { kind: Placed.Place, optional: true } }
+targets: [!ref ModeScreens.pages, !ref placed, !ref bare]
+---
+kind: Acme.Realm
+metadata: { name: realm }
+mode: !cel "needs.place != null ? 'open' : 'closed'"
+---
+{ kind: Placed.Router, metadata: { name: placed } }
+---
+{ kind: Bare.Router, metadata: { name: bare } }

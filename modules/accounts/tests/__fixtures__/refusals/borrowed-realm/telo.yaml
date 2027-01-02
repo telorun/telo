@@ -1,0 +1,10 @@
+# Checks clean on its own: what its importer's realm has is not known here.
+kind: Telo.Library
+metadata: { name: BorrowedRealm, version: 1.0.0, description: Fixture operations over whichever realm the importer hands in. }
+imports: { Accounts: ../../../.. }
+resources: { realm: { kind: Accounts.Realm, description: The accounts to work on. } }
+exports: { resources: [requestReset] }
+---
+kind: Accounts.RequestPasswordReset
+metadata: { name: requestReset }
+realm: !ref realm

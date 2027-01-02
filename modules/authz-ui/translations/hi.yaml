@@ -1,0 +1,32 @@
+# authz-ui's texts in Hindi.
+kind: Telo.TextTranslations
+metadata: { name: hindiTranslations }
+lang: hi
+texts:
+  - { text: "Name", translation: "नाम" }
+  - { text: "Description", translation: "विवरण" }
+  - { text: "Permissions", translation: "अनुमतियाँ" }
+  - { text: "Editable", translation: "संपादन योग्य" }
+  - { text: "Issuer", translation: "जारीकर्ता" }
+  - { text: "Person", translation: "व्यक्ति" }
+  - { text: "Role", translation: "भूमिका" }
+  - { text: "Roles", translation: "भूमिकाएँ" }
+  - { text: "New role", translation: "नई भूमिका" }
+  - { text: "Open the role", translation: "भूमिका खोलें" }
+  - { text: "Add role", translation: "भूमिका जोड़ें" }
+  - { text: "Remove", translation: "हटाएँ" }
+  - { text: "Delete role", translation: "भूमिका मिटाएँ" }
+  - { text: "A role is a named set of permissions. Open one to see what it allows. Roles that are not editable are fixed by the application.", translation: "भूमिका अनुमतियों का एक नाम वाला समूह है। वह क्या करने देती है, यह देखने के लिए उसे खोलें। जो भूमिकाएँ संपादन योग्य नहीं हैं, उन्हें एप्लिकेशन तय करता है।" }
+  - { text: "Role {$role}", translation: "भूमिका {$role}" }
+  - { text: "Role created.", translation: "भूमिका बना दी गई।" }
+  - { text: "Role saved.", translation: "भूमिका सहेज ली गई।" }
+  - { text: "Role deleted.", translation: "भूमिका मिटा दी गई।" }
+  - { text: "No roles yet.", translation: "अभी कोई भूमिका नहीं है।" }
+  - { text: "Delete this role? Everyone holding it loses what it allows.", translation: "यह भूमिका मिटाएँ? जिनके पास यह है, वे इससे मिली अनुमतियाँ खो देंगे।" }
+  - { text: "The application fixes this role. It cannot be changed here.", translation: "इस भूमिका को एप्लिकेशन तय करता है। इसे यहाँ बदला नहीं जा सकता।" }
+  - { text: "This is not possible right now. Try again later.", translation: "यह अभी संभव नहीं है। बाद में फिर कोशिश करें।" }
+  - { text: "This role no longer exists.", translation: "यह भूमिका अब मौजूद नहीं है।" }
+  - { text: "This change grants or takes away permissions you do not hold.", translation: "यह बदलाव ऐसी अनुमतियाँ देता या छीनता है जो आपके पास नहीं हैं।" }
+  - { text: "A role with this name already exists.", translation: "इस नाम की भूमिका पहले से मौजूद है।" }
+  - { text: "A permission chosen here no longer exists. Reload the page and try again.", translation: "यहाँ चुनी गई कोई अनुमति अब मौजूद नहीं है। पेज दोबारा लोड करें और फिर कोशिश करें।" }
+  - { text: "You do not have access to this.", translation: "आपके पास इसकी पहुँच नहीं है।" }

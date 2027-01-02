@@ -1,0 +1,11 @@
+units:
+  modules/ui-react-radix: Fixed
+body: >-
+  Composing Enter picks nothing, and card forms keep their buttons.
+
+
+  - Enter that confirms composed text no longer picks a suggestion in a list under a
+  text box
+
+  - A form in a `Ui.Card` inside a drawer or dialog keeps its buttons in the card, no
+  longer drawn as the surface's footer

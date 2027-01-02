@@ -7,8 +7,10 @@
  * the published CLI at F accepts the module and the release just below F rejects
  * it attributably; a missing floor holds when the oldest CLI that reads
  * `requires:` accepts the module; `>=unreleased` holds while the latest published
- * CLI still rejects it. Modules sharing a floor share the runs — two CLI runs per
- * distinct floor, however many modules declare it.
+ * CLI this tree's line version has reached still rejects it: a newer release is one
+ * the tree has not recorded, and recording it writes the number (until then
+ * measurement would write that release). Modules sharing a floor share the runs —
+ * two CLI runs per distinct floor, however many modules declare it.
  *
  * A floor is also held to its relatively imported siblings' (`floor-propagation.ts`):
  * no published CLI gates a sibling's `requires:`, so the walk cannot see it. A floor
@@ -85,7 +87,8 @@ export interface CheckRequiresResult {
 
 export interface CheckRequiresOptions {
   /** The line version in this tree: a floor naming it is the one the version step
-   *  just wrote, and may name a release npm does not have yet. */
+   *  just wrote, and may name a release npm does not have yet, and a release above
+   *  it refutes no `>=unreleased`. */
   currentVersion: string;
   runner?: CliRunner;
   /** Published finals; fetched from the registry when omitted. */
@@ -232,13 +235,17 @@ async function verifyGroup(
   }
 
   if (floor.kind === "unreleased") {
-    const run = await probe.probe(latest, latest, group);
+    const recorded = finals.filter((v) => semver.lte(v, currentVersion)).at(-1);
+    if (recorded === undefined) {
+      throw new FloorMeasurementError(`no published telo is at or below ${currentVersion}, so nothing can be proven`);
+    }
+    const run = await probe.probe(recorded, recorded, group);
     for (const module of group) {
       const verdict = run.get(module.key)!;
       verdicts.set(
         module.key,
         verdict.accepted
-          ? { pass: false, code: "REQUIRES_FLOOR_TOO_HIGH", lowerAccepts: latest }
+          ? { pass: false, code: "REQUIRES_FLOOR_TOO_HIGH", lowerAccepts: recorded }
           : pass,
       );
     }

@@ -274,6 +274,23 @@ describe("telo release check — floors", () => {
     );
   });
 
+  it("keeps a >=unreleased only a release newer than the line version accepts, until the tree records it", async () => {
+    writeModule("waiting", { needs: "0.90.0", floor: ">=unreleased" });
+    expect((await check("0.89.0")).failures).toEqual([]);
+    expect(calls.map((c) => c.version)).toEqual(["0.89.0"]);
+    expect((await check("0.90.0")).failures.map((f) => [f.module, f.code, f.measured])).toEqual([
+      ["modules/waiting", "REQUIRES_FLOOR_TOO_HIGH", ">=0.90.0"],
+    ]);
+  });
+
+  it("proves nothing about a >=unreleased when no published release is at or below the line version", async () => {
+    writeModule("waiting", { needs: "unreleased", floor: ">=unreleased" });
+    const result = await check("0.76.0");
+    expect(result.checks.map((c) => c.status)).toEqual(["unavailable"]);
+    expect(result.errors).toEqual(["telo >=unreleased: no published telo is at or below 0.76.0, so nothing can be proven"]);
+    expect(calls).toEqual([]);
+  });
+
   it("accepts the line version the version step just wrote, though npm does not have it yet", async () => {
     writeModule("fresh", { needs: "0.91.0", floor: ">=0.91.0" });
     expect((await check("0.91.0")).failures).toEqual([]);

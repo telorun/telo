@@ -1,0 +1,13 @@
+# Hands a library with a `mode` of its own a realm whose mode this application's
+# `mode` decides.
+kind: Telo.Application
+metadata: { name: Computed, version: 1.0.0 }
+imports:
+  Acme: ../acme
+  ModeScreens: { source: ../mode-screens, resources: { realm: !ref realm } }
+variables: { mode: { env: MODE, type: string, default: closed } }
+targets: [!ref ModeScreens.pages]
+---
+kind: Acme.Realm
+metadata: { name: realm }
+mode: !cel "variables.mode"

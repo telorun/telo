@@ -1,0 +1,109 @@
+# accounts-ui's texts in Hindi.
+kind: Telo.TextTranslations
+metadata: { name: hindiTranslations }
+lang: hi
+texts:
+  - { text: "Name or email", translation: "नाम या ईमेल" }
+  - { text: "Password", translation: "पासवर्ड" }
+  - { text: "Remember me", translation: "मुझे याद रखें" }
+  - { text: "Username", translation: "उपयोगकर्ता नाम" }
+  - { text: "Email", translation: "ईमेल" }
+  - { text: "Name", translation: "नाम" }
+  - { text: "New password", translation: "नया पासवर्ड" }
+  - { text: "Setup token", translation: "सेटअप टोकन" }
+  - { text: "Current password", translation: "मौजूदा पासवर्ड" }
+  - { text: "Signed in", translation: "साइन इन किया" }
+  - { text: "Last used", translation: "पिछली बार उपयोग" }
+  - { text: "Device", translation: "डिवाइस" }
+  - { text: "Address", translation: "पता" }
+  - { text: "This device", translation: "यह डिवाइस" }
+  - { text: "Disabled", translation: "निष्क्रिय" }
+  - { text: "Created", translation: "बनाया गया" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "यह पासवर्ड बहुत लंबा है। छोटा पासवर्ड चुनें।" }
+  - { text: "This person no longer exists.", translation: "यह व्यक्ति अब मौजूद नहीं है।" }
+  - { text: "Somebody already signs in with this name or address.", translation: "इस नाम या पते से कोई पहले से साइन इन करता है।" }
+  - { text: "This is not possible right now. Try again later.", translation: "अभी यह संभव नहीं है। बाद में फिर कोशिश करें।" }
+  - { text: "Too many attempts. Try again later.", translation: "बहुत अधिक प्रयास। बाद में फिर कोशिश करें।" }
+  - { text: "This account is disabled.", translation: "यह खाता निष्क्रिय है।" }
+  - { text: "The name or the password is not right.", translation: "नाम या पासवर्ड सही नहीं है।" }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "यह नाम कोई पहले से उपयोग करता है। दूसरा चुनें।" }
+  - { text: "You cannot sign up here with this name or address.", translation: "आप इस नाम या पते से यहाँ पंजीकरण नहीं कर सकते।" }
+  - { text: "This link no longer works. Ask for a new one.", translation: "यह लिंक अब काम नहीं करता। नया माँगें।" }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "यह निमंत्रण अब काम नहीं करता। भेजने वाले से नया माँगें।" }
+  - { text: "Somebody already signs in with this address.", translation: "इस पते से कोई पहले से साइन इन करता है।" }
+  - { text: "The setup token is not right.", translation: "सेटअप टोकन सही नहीं है।" }
+  - { text: "Setup is closed: this application has its administrator.", translation: "सेटअप बंद है: इस एप्लिकेशन का व्यवस्थापक मौजूद है।" }
+  - { text: "This name is already in use. Choose another one.", translation: "यह नाम पहले से उपयोग में है। दूसरा चुनें।" }
+  - { text: "The current password is not right.", translation: "मौजूदा पासवर्ड सही नहीं है।" }
+  - { text: "This person holds permissions you do not.", translation: "इस व्यक्ति के पास ऐसी अनुमतियाँ हैं जो आपके पास नहीं हैं।" }
+  - { text: "You cannot disable or delete your own account.", translation: "आप अपना खाता निष्क्रिय या हटा नहीं सकते।" }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "हो सकता है निमंत्रण न भेजा गया हो। पता जाँचें और फिर से आमंत्रित करें।" }
+  - { text: "Sign in", translation: "साइन इन करें" }
+  - { text: "Sign up", translation: "पंजीकरण करें" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "यदि यह पता पंजीकरण कर सकता है, तो लिंक भेजा जा रहा है। एक मिनट बाद भी कुछ नहीं? फिर से माँगें।" }
+  - { text: "Send the link", translation: "लिंक भेजें" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "यदि इस पते का खाता है, तो लिंक भेजा जा रहा है। एक मिनट बाद भी कुछ नहीं? फिर से माँगें।" }
+  - { text: "Create the administrator", translation: "व्यवस्थापक बनाएँ" }
+  - { text: "The administrator is created.", translation: "व्यवस्थापक बन गया है।" }
+  - { text: "Saved.", translation: "सहेजा गया।" }
+  - { text: "Change address", translation: "पता बदलें" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "यदि पता खाली है, तो लिंक भेजा जा रहा है। एक मिनट बाद भी कुछ नहीं? फिर से माँगें।" }
+  - { text: "You sign in as {$identifier}.", translation: "आप {$identifier} के रूप में साइन इन करते हैं।" }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "नया पता साइन इन करने के नाम के रूप में {$identifier} की जगह लेगा।" }
+  - { text: "Sign out", translation: "साइन आउट करें" }
+  - { text: "Change password", translation: "पासवर्ड बदलें" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "पासवर्ड बदल गया। आपके अन्य डिवाइस साइन आउट कर दिए गए हैं।" }
+  - { text: "This is the device you are using.", translation: "यह वह डिवाइस है जिसे आप अभी उपयोग कर रहे हैं।" }
+  - { text: "Sign out everywhere else", translation: "बाकी सभी जगह से साइन आउट करें" }
+  - { text: "Signed out everywhere else.", translation: "बाकी सभी जगह से साइन आउट किया गया।" }
+  - { text: "Invite", translation: "आमंत्रित करें" }
+  - { text: "Invitation sent.", translation: "निमंत्रण भेज दिया गया।" }
+  - { text: "Create user", translation: "उपयोगकर्ता बनाएँ" }
+  - { text: "User created.", translation: "उपयोगकर्ता बन गया।" }
+  - { text: "Set password", translation: "पासवर्ड सेट करें" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "पासवर्ड सेट हो गया। व्यक्ति को हर जगह से साइन आउट कर दिया गया है।" }
+  - { text: "Setting a password signs the person out everywhere.", translation: "पासवर्ड सेट करने से व्यक्ति हर जगह से साइन आउट हो जाता है।" }
+  - { text: "Sign out everywhere", translation: "हर जगह से साइन आउट करें" }
+  - { text: "Signed out everywhere.", translation: "हर जगह से साइन आउट किया गया।" }
+  - { text: "Delete user", translation: "उपयोगकर्ता हटाएँ" }
+  - { text: "Delete this user? This cannot be undone.", translation: "इस उपयोगकर्ता को हटाएँ? इसे वापस नहीं लिया जा सकता।" }
+  - { text: "User deleted.", translation: "उपयोगकर्ता हटा दिया गया।" }
+  - { text: "Forgot your password?", translation: "पासवर्ड भूल गए?" }
+  - { text: "Create an account", translation: "खाता बनाएँ" }
+  - { text: "Back to sign in", translation: "साइन इन पर वापस जाएँ" }
+  - { text: "Finish signing up", translation: "पंजीकरण पूरा करें" }
+  - { text: "Create account", translation: "अपना खाता बनाएँ" }
+  - { text: "Ask for a new link", translation: "नया लिंक माँगें" }
+  - { text: "Set a new password", translation: "नया पासवर्ड सेट करें" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "आपका पासवर्ड बदल गया है। नए से साइन इन करें।" }
+  - { text: "Accept your invitation", translation: "अपना निमंत्रण स्वीकार करें" }
+  - { text: "Accept", translation: "स्वीकार करें" }
+  - { text: "Confirm your address", translation: "अपने पते की पुष्टि करें" }
+  - { text: "The address replaces the name you sign in with.", translation: "यह पता आपके साइन इन नाम की जगह लेगा।" }
+  - { text: "Confirm address", translation: "पते की पुष्टि करें" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "आपके पते की पुष्टि हो गई है। अब से इसी से साइन इन करें।" }
+  - { text: "First administrator", translation: "पहला व्यवस्थापक" }
+  - { text: "Your account", translation: "आपका खाता" }
+  - { text: "Your devices", translation: "आपके डिवाइस" }
+  - { text: "Users", translation: "उपयोगकर्ता" }
+  - { text: "Add user", translation: "उपयोगकर्ता जोड़ें" }
+  - { text: "Open the user", translation: "उपयोगकर्ता खोलें" }
+  - { text: "User", translation: "उपयोगकर्ता" }
+  - { text: "Invitations", translation: "निमंत्रण" }
+  - { text: "Invite somebody", translation: "किसी को आमंत्रित करें" }
+  - { text: "Sent", translation: "भेजा गया" }
+  - { text: "Expires", translation: "समाप्ति" }
+  - { text: "Expired", translation: "समाप्त" }
+  - { text: "Send again", translation: "दोबारा भेजें" }
+  - { text: "Revoke", translation: "रद्द करें" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "यह निमंत्रण रद्द करें? इसका लिंक काम करना बंद कर देगा।" }
+  - { text: "Invitation revoked.", translation: "निमंत्रण रद्द कर दिया गया।" }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "यह निमंत्रण अब खुला नहीं है। पेज फिर से लोड करें।" }
+  - { text: "You do not have access to this.", translation: "आपके पास इसकी पहुँच नहीं है।" }
+  - { text: "The password needs at least {$limit} characters.", translation: "पासवर्ड में कम से कम {$limit} वर्ण होने चाहिए।" }
+  - { text: "The password needs a letter.", translation: "पासवर्ड में एक अक्षर होना चाहिए।" }
+  - { text: "The password needs an uppercase letter.", translation: "पासवर्ड में एक बड़ा अक्षर होना चाहिए।" }
+  - { text: "The password needs a lowercase letter.", translation: "पासवर्ड में एक छोटा अक्षर होना चाहिए।" }
+  - { text: "The password needs a digit.", translation: "पासवर्ड में एक अंक होना चाहिए।" }
+  - { text: "The password needs a symbol or a space.", translation: "पासवर्ड में एक चिह्न या रिक्त स्थान होना चाहिए।" }
+  - { text: "{$name}", translation: "{$name}" }

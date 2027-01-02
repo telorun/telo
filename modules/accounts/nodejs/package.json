@@ -1,0 +1,32 @@
+{
+  "name": "@telorun/accounts",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Telo accounts module — password sign-in, sign-up and mailed account links over identity, session and one-time. Never published: the controllers ship inside the module artifact as a pkg:telo/local/js bundle.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telorun/auth": "workspace:*",
+    "@telorun/authz": "workspace:*",
+    "@telorun/identity": "workspace:*",
+    "@telorun/kv-store": "workspace:*",
+    "@telorun/one-time": "workspace:*",
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8",
+    "yaml": "^2.8.3"
+  }
+}

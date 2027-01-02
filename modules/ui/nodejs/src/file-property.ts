@@ -16,10 +16,17 @@ export function fileCardinality(property: unknown): "one" | "many" | undefined {
   return undefined;
 }
 
+/** Whether a property holds a password: `format: password` on it, on a branch of its union or on its items. */
+function holdsPassword(property: unknown): boolean {
+  if (!isNode(property)) return false;
+  const branches = Array.isArray(property.anyOf) ? property.anyOf : [];
+  return [property, ...branches, property.items].some((node) => isNode(node) && node.format === "password");
+}
+
 /** Whether a property is never kept — in the address or a state store: a `writeOnly`
- *  property, a file or a list of files. */
+ *  property, a password, a file or a list of files. */
 export const isNeverKept = (property: unknown): boolean =>
-  (isNode(property) && property.writeOnly === true) || fileCardinality(property) !== undefined;
+  (isNode(property) && property.writeOnly === true) || holdsPassword(property) || fileCardinality(property) !== undefined;
 
 /** Whether a record's schema holds a file at a top-level property not listed in `except`. */
 export function holdsFile(schema: JsonSchema, except: readonly string[] = []): boolean {

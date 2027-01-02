@@ -1,0 +1,35 @@
+# A misspelled member of the signed-in user.
+kind: Telo.Application
+metadata: { name: SessionTypo, version: 1.0.0 }
+lang: en
+imports:
+  Accounts: ../../../../accounts
+  AccountsUi: ../../..
+  Authz: ../../../../authz
+  AuthzSqlite: ../../../../authz-sqlite
+  Crypto: ../../../../crypto
+  CacheMemory: ../../../../cache-memory
+  HttpDispatch: ../../../../http-dispatch
+  Identity: ../../../../identity
+  KvStoreMemory: ../../../../kv-store-memory
+  RateLimit: ../../../../rate-limit
+  Session: ../../../../session
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+targets: []
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Desk
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Desk
+      children:
+        - kind: Ui.QueryView
+          query: { kind: Ui.Query, url: /api/account/session, model: !ref AccountsUi.CurrentSession }
+          content:
+            - { kind: Ui.Value, value: !cel "data.user == null ? '' : data.user.identifer" }

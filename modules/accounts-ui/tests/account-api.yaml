@@ -1,0 +1,310 @@
+kind: Telo.Application
+metadata:
+  name: AccountsUiAccountApi
+  version: 1.0.0
+  description: The account routes keep a session in a cookie, refuse with a reason, say what a new password must be, and exist only where the realm has their block.
+lang: en
+translations: { catalogs: [!ref AccountsUi.polishTranslations] }
+imports:
+  AccountsUi: ../
+  Assert: ../../assert
+  Desk: ./__fixtures__/desk
+  Http: ../../http-server
+  HttpClient: ../../http-client
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref Desk.schema, !ref test]
+---
+kind: HttpClient.Request
+metadata: { name: request }
+throwOnHttpError: false
+client: { kind: HttpClient.Client, maxRedirects: 0 }
+---
+# One call as the browser at `address` makes it, answered as a test compares it.
+kind: Telo.Sequence
+metadata: { name: call }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties:
+      method: { type: string, enum: [GET, POST, PATCH, DELETE] }
+      path: { type: string }
+      body: { type: object, additionalProperties: true }
+      cookie: { type: string }
+      address: { type: string }
+steps:
+  - name: sent
+    invoke: !ref request
+    inputs: !cel >-
+      {'url': 'http://127.0.0.1:' + string(ports.http) + inputs.path,
+       'method': inputs.?method.orValue('GET'),
+       'headers': {'sec-fetch-site': 'same-origin', 'x-forwarded-for': inputs.?address.orValue('192.0.2.1'),
+                   'cookie': inputs.?cookie.orValue('')},
+       ?'body': inputs.?body}
+outputs:
+  status: !cel "steps.sent.result.status"
+  body: !cel "steps.sent.result.?body.orValue(null)"
+  location: !cel "steps.sent.result.headers[?'location'].orValue(null)"
+  setCookie: !cel "string(steps.sent.result.headers[?'set-cookie'].orValue(''))"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    trustProxy: 1
+    preferredLanguages: !cel "'lang' in request.query ? [request.query.lang] : []"
+    mounts:
+      - { path: /api/strict, mount: !ref Desk.strictApi, authentication: { anonymous: allow } }
+      - { path: /api/account, mount: !ref Desk.accountApi, authentication: { anonymous: allow } }
+      - { path: /api/workshop, mount: !ref Desk.workshopApi, authentication: { anonymous: allow } }
+      - { path: /api/down, mount: !ref Desk.downApi, authentication: { anonymous: allow } }
+      - { path: /api/bare, mount: !ref Desk.bareApi, authentication: { anonymous: allow } }
+      - { path: /api/claim, mount: !ref Desk.claimApi, authentication: { anonymous: allow } }
+      - { path: /api/declared, mount: !ref Desk.declaredApi, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - { name: nobody, invoke: !ref call, inputs: { path: /api/account/session } }
+  - { name: continued, invoke: !ref call, inputs: { path: /api/account/continue } }
+  - { name: open, invoke: !ref call, inputs: { path: /api/account/setup } }
+  - name: wrongToken
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/setup, body: { identifier: ada@acme.example, name: Ada, password: "correct horse battery", token: nope } }
+  - name: administrator
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/setup, body: { identifier: ada@acme.example, name: Ada, password: "correct horse battery", token: setup-token-0123456789 } }
+  - { name: closed, invoke: !ref call, inputs: { path: /api/account/setup } }
+  - name: wrong
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, body: { identifier: ada@acme.example, password: "not the password" } }
+  - name: signedIn
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, body: { identifier: ada@acme.example, password: "correct horse battery" } }
+  - name: cookie
+    value: !cel "steps.signedIn.result.setCookie.split(';')[0]"
+  - name: remembered
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, body: { identifier: ada@acme.example, password: "correct horse battery", persistent: true } }
+  - { name: who, invoke: !ref call, inputs: { path: /api/account/session, cookie: !cel "steps.cookie.result" } }
+  - { name: profile, invoke: !ref call, inputs: { path: /api/account/profile, cookie: !cel "steps.cookie.result" } }
+  - name: renamed
+    invoke: !ref call
+    inputs: { method: PATCH, path: /api/account/profile, cookie: !cel "steps.cookie.result", body: { name: Countess } }
+  - name: cleared
+    invoke: !ref call
+    inputs: { method: PATCH, path: /api/account/profile, cookie: !cel "steps.cookie.result", body: { name: null } }
+  - { name: devices, invoke: !ref call, inputs: { path: /api/account/sessions, cookie: !cel "steps.cookie.result" } }
+  - name: shortNew
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/password/change, cookie: !cel "steps.cookie.result", body: { currentPassword: "correct horse battery", newPassword: short } }
+  - name: wrongCurrent
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/password/change, cookie: !cel "steps.cookie.result", body: { currentPassword: "not the password", newPassword: "a brand new password" } }
+  - name: changed
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/password/change, cookie: !cel "steps.cookie.result", body: { currentPassword: "correct horse battery", newPassword: "a brand new password" } }
+  - { name: onlyThisOne, invoke: !ref call, inputs: { path: /api/account/sessions, cookie: !cel "steps.cookie.result" } }
+  - name: out
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-out, cookie: !cel "steps.cookie.result" }
+  - { name: deadSession, invoke: !ref call, inputs: { path: /api/account/session, cookie: !cel "steps.cookie.result" } }
+  - name: deadOut
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-out, cookie: !cel "steps.cookie.result" }
+  - { name: deadProfile, invoke: !ref call, inputs: { path: /api/account/profile, cookie: !cel "steps.cookie.result" } }
+  # Signing in again is not blocked by the dead cookie still sent.
+  - name: again
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-in, cookie: !cel "steps.cookie.result", body: { identifier: ada@acme.example, password: "a brand new password" } }
+
+  # An unknown and a known address are answered alike.
+  - name: resetKnown
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/password/reset-request, body: { email: ada@acme.example } }
+  - name: resetUnknown
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/password/reset-request, body: { email: ghost@acme.example } }
+  - name: signUpKnown
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-up, body: { email: ada@acme.example } }
+  - name: signUpUnknown
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-up, body: { email: bob@acme.example } }
+  - name: notAdmitted
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-up, body: { email: eve@blocked.example } }
+
+  - name: resetMail
+    retry: { attempts: 100, delay: 20ms }
+    invoke: !ref Desk.mailed
+    inputs: { to: ada@acme.example, count: 2 }
+  - name: tooShort
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/password/reset, body: { token: !cel "steps.resetMail.result.token", password: sunshine } }
+  - name: resetRefused
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/password/reset, body: { token: never-issued, password: "a password long enough" } }
+  - name: noToken
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/setup, body: { identifier: ada@acme.example, name: Ada, password: "correct horse battery" } }
+  - name: signUpMail
+    retry: { attempts: 100, delay: 20ms }
+    invoke: !ref Desk.mailed
+    inputs: { to: bob@acme.example, count: 1 }
+  - name: completed
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/sign-up/complete, body: { token: !cel "steps.signUpMail.result.token", name: Bob, password: "bob's long password" } }
+  - name: changeAddress
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/email/change, cookie: !cel "steps.completed.result.setCookie.split(';')[0]", body: { email: robert@acme.example, currentPassword: "bob's long password" } }
+  - name: confirmMail
+    retry: { attempts: 100, delay: 20ms }
+    invoke: !ref Desk.mailed
+    inputs: { to: robert@acme.example, count: 1 }
+  - name: confirmed
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/email/confirm, body: { token: !cel "steps.confirmMail.result.token" } }
+  # A change of address asks for the current password, within the budget of failed sign-ins.
+  - name: unproven
+    invoke: !ref call
+    inputs: { method: POST, path: /api/account/email/change, cookie: !cel "steps.completed.result.setCookie.split(';')[0]", body: { email: other@acme.example } }
+  - { name: mistyped1, invoke: !ref call, inputs: &mistyped { method: POST, path: /api/account/email/change, cookie: !cel "steps.completed.result.setCookie.split(';')[0]", body: { email: other@acme.example, currentPassword: "not the password" } } }
+  - { name: mistyped2, invoke: !ref call, inputs: *mistyped }
+  - { name: mistyped3, invoke: !ref call, inputs: *mistyped }
+  - { name: mistyped4, invoke: !ref call, inputs: *mistyped }
+  - { name: mistyped5, invoke: !ref call, inputs: *mistyped }
+  - { name: mistyped6, invoke: !ref call, inputs: *mistyped }
+
+  # One identifier's failures are its own refusal, without a `Retry-After`.
+  - { name: guess1, invoke: !ref call, inputs: &guess { method: POST, path: /api/account/sign-in, body: { identifier: eve@acme.example, password: "a wrong password" } } }
+  - { name: guess2, invoke: !ref call, inputs: *guess }
+  - { name: guess3, invoke: !ref call, inputs: *guess }
+  - { name: guess4, invoke: !ref call, inputs: *guess }
+  - { name: guess5, invoke: !ref call, inputs: *guess }
+  - { name: guess6, invoke: !ref call, inputs: *guess }
+
+  # Without mail and setup there is no route for them.
+  - name: username
+    invoke: !ref call
+    inputs: { method: POST, path: /api/workshop/sign-up, body: { username: grace, password: "a very long passphrase" } }
+  - name: taken
+    invoke: !ref call
+    inputs: { method: POST, path: /api/workshop/sign-up, body: { username: Grace, password: "a very long passphrase" } }
+  - name: address
+    invoke: !ref call
+    inputs: { method: POST, path: /api/workshop/sign-up, body: { username: g@acme.example, password: "a very long passphrase" } }
+  - { name: noRoutes, value: [] }
+  - { name: noForgot, invoke: !ref call, inputs: { method: POST, path: /api/workshop/password/reset-request, body: { email: a@b.example } } }
+  - { name: noComplete, invoke: !ref call, inputs: { method: POST, path: /api/workshop/sign-up/complete, body: { token: x, password: y } } }
+  - { name: noAccept, invoke: !ref call, inputs: { method: POST, path: /api/workshop/invitation/accept, body: { token: x, password: y } } }
+  - { name: noConfirm, invoke: !ref call, inputs: { method: POST, path: /api/workshop/email/confirm, body: { token: x } } }
+  - { name: noSetup, invoke: !ref call, inputs: { path: /api/workshop/setup } }
+  - { name: noChange, invoke: !ref call, inputs: { method: POST, path: /api/workshop/email/change, body: { email: a@b.example } } }
+  - { name: bareSignUp, invoke: !ref call, inputs: { method: POST, path: /api/bare/sign-up, body: { username: eve, password: "a very long passphrase" } } }
+  - { name: bareSetup, invoke: !ref call, inputs: { path: /api/bare/setup } }
+  - { name: bareForgot, invoke: !ref call, inputs: { method: POST, path: /api/bare/password/reset-request, body: { email: a@b.example } } }
+
+  # A first-run screen without a token is claimed once, and takes none.
+  - { name: unclaimed, invoke: !ref call, inputs: { path: /api/claim/setup } }
+  - name: offered
+    invoke: !ref call
+    inputs: { method: POST, path: /api/claim/setup, body: { identifier: eve@acme.example, password: "a very long passphrase", token: setup-token-0123456789 } }
+  - name: claimed
+    invoke: !ref call
+    inputs: &claim { method: POST, path: /api/claim/setup, body: { identifier: ada@acme.example, password: "a very long passphrase" } }
+  - { name: claimedAgain, invoke: !ref call, inputs: *claim }
+  - { name: claimedState, invoke: !ref call, inputs: { path: /api/claim/setup } }
+  # `setup` with no `firstRun` opens nothing.
+  - { name: declaredStatus, invoke: !ref call, inputs: { path: /api/declared/setup } }
+  - { name: declaredSetup, invoke: !ref call, inputs: { method: POST, path: /api/declared/setup, body: { identifier: ada@acme.example, password: "a very long passphrase" } } }
+
+  # The policy is public, and a dead cookie still sent changes nothing.
+  - { name: policy, invoke: !ref call, inputs: { path: /api/strict/password/policy } }
+  - { name: deadPolicy, invoke: !ref call, inputs: { path: /api/account/password/policy, cookie: !cel "steps.cookie.result" } }
+  - name: noDigit
+    invoke: !ref call
+    inputs: &noDigit { method: POST, path: /api/strict/sign-up, body: { username: mo, password: "long enough words" } }
+  - name: noDigitPolish
+    invoke: !ref call
+    inputs: { method: POST, path: "/api/strict/sign-up?lang=pl", body: { username: mo, password: "long enough words" } }
+  - name: neither
+    invoke: !ref call
+    inputs: { method: POST, path: /api/strict/sign-up, body: { username: mo, password: "!!!" } }
+  - name: onlyShort
+    invoke: !ref call
+    inputs: { method: POST, path: /api/strict/sign-up, body: { username: mo, password: "ab1" } }
+
+  - name: down
+    invoke: !ref call
+    inputs: { method: POST, path: /api/down/sign-in, body: { identifier: ada, password: "a very long passphrase" } }
+
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        nobody: !cel "[steps.nobody.result.status, steps.nobody.result.body]"
+        continued: !cel "[steps.continued.result.status, steps.continued.result.location]"
+        open: !cel "[steps.open.result.body, steps.closed.result.body]"
+        wrongToken: !cel "[steps.wrongToken.result.status, steps.wrongToken.result.body]"
+        administrator: !cel "steps.administrator.result.status"
+        wrong: !cel "[steps.wrong.result.status, steps.wrong.result.body]"
+        signedIn: !cel "[steps.signedIn.result.status, steps.signedIn.result.setCookie.matches('^__Host-session=[^;]+; Path=/; Secure; HttpOnly; SameSite=Lax$'), steps.remembered.result.setCookie.contains('; Expires=')]"
+        who: !cel "[steps.who.result.body.user.identifier, steps.who.result.body.permissions]"
+        names: !cel "[steps.profile.result.body.name, steps.renamed.result.body.name, steps.cleared.result.body.name]"
+        devices: !cel "[size(steps.devices.result.body.sessions), size(steps.devices.result.body.sessions.filter(s, s.current)), size(steps.onlyThisOne.result.body.sessions)]"
+        shortNew: !cel "[steps.shortNew.result.status, steps.shortNew.result.body.data.issues]"
+        wrongCurrent: !cel "[steps.wrongCurrent.result.status, steps.wrongCurrent.result.body.data.reason, steps.changed.result.status]"
+        out: !cel "[steps.out.result.status, steps.out.result.setCookie.contains('Max-Age=0')]"
+        dead: !cel "[steps.deadSession.result.status, steps.deadSession.result.body, steps.deadSession.result.setCookie.contains('Max-Age=0'), steps.deadOut.result.status, steps.deadOut.result.setCookie.contains('Max-Age=0'), steps.deadProfile.result.status, steps.again.result.status]"
+        alike: !cel "[[steps.resetKnown.result.status, steps.resetUnknown.result.status], [steps.signUpKnown.result.status, steps.signUpUnknown.result.status], [steps.resetKnown.result.body, steps.resetUnknown.result.body], [steps.signUpKnown.result.body, steps.signUpUnknown.result.body]]"
+        notAdmitted: !cel "[steps.notAdmitted.result.status, steps.notAdmitted.result.body.data.reason]"
+        tooShort: !cel "[steps.tooShort.result.status, steps.tooShort.result.body.code, steps.tooShort.result.body.data.issues]"
+        resetRefused: !cel "[steps.resetRefused.result.status, steps.resetRefused.result.body.data.reason]"
+        completed: !cel "[steps.completed.result.status, steps.changeAddress.result.status, steps.confirmed.result.status]"
+        proof: !cel "[steps.unproven.result.status, steps.unproven.result.body.data.issues.map(i, i.pointer), steps.mistyped1.result.status, steps.mistyped1.result.body.data.reason, steps.mistyped6.result.status, steps.mistyped6.result.body.data.reason]"
+        throttled: !cel "[steps.guess5.result.status, steps.guess6.result.status, steps.guess6.result.body.data.reason]"
+        username: !cel "[steps.username.result.status, steps.taken.result.body.data.reason, steps.address.result.status, steps.address.result.body.data.issues]"
+        noRoutes: !cel "[steps.noForgot.result.status, steps.noComplete.result.status, steps.noAccept.result.status, steps.noConfirm.result.status, steps.noSetup.result.status, steps.noChange.result.status, steps.bareSignUp.result.status, steps.bareSetup.result.status, steps.bareForgot.result.status]"
+        noToken: !cel "[steps.noToken.result.status, steps.noToken.result.body.data.issues.map(i, i.pointer)]"
+        claim: !cel "[steps.unclaimed.result.body, steps.offered.result.status, steps.claimed.result.status, steps.claimedAgain.result.body.data.reason, steps.claimedState.result.body]"
+        declared: !cel "[steps.declaredStatus.result.status, steps.declaredSetup.result.status]"
+        policy: !cel "[steps.policy.result.status, steps.policy.result.body, steps.deadPolicy.result.status, steps.deadPolicy.result.body]"
+        noDigit: !cel "[steps.noDigit.result.status, steps.noDigit.result.body.data.issues, steps.noDigit.result.body.detail, steps.noDigitPolish.result.body.detail]"
+        neither: !cel "[steps.neither.result.body.data.issues.map(i, i.keyword), steps.neither.result.body.detail]"
+        onlyShort: !cel "[steps.onlyShort.result.body.data.issues.map(i, i.keyword), steps.onlyShort.result.body.detail.startsWith('The password')]"
+        down: !cel "[steps.down.result.status, steps.down.result.body.code, steps.down.result.body.detail]"
+      expected:
+        nobody: [200, { user: null, permissions: [] }]
+        continued: [302, /home]
+        open: [{ open: true }, { open: false }]
+        wrongToken: [400, { type: "about:blank", title: Bad Request, status: 400, detail: The setup token is not right., data: { reason: tokenMismatch } }]
+        administrator: 204
+        wrong: [400, { type: "about:blank", title: Bad Request, status: 400, detail: The name or the password is not right., data: { reason: invalidCredentials } }]
+        signedIn: [204, true, true]
+        who: [ada@acme.example, [roles.assign, roles.manage, roles.read, users.manage, users.read]]
+        names: [Ada, Countess, null]
+        devices: [2, 1, 1]
+        shortNew: [400, [{ pointer: /body/newPassword, keyword: minLength, params: { limit: 12 } }]]
+        wrongCurrent: [400, mismatch, 204]
+        out: [204, true]
+        dead: [200, { user: null, permissions: [] }, true, 204, true, 401, 204]
+        alike: [[204, 204], [204, 204], ["", ""], ["", ""]]
+        notAdmitted: [400, notAdmitted]
+        tooShort: [400, ERR_INPUT_INVALID, [{ pointer: /body/password, keyword: minLength, params: { limit: 12 } }]]
+        resetRefused: [400, linkInvalid]
+        completed: [204, 204, 204]
+        proof: [400, [/body/currentPassword], 400, mismatch, 429, throttled]
+        throttled: [400, 429, throttled]
+        username: [204, usernameTaken, 400, [{ pointer: /body/username, keyword: pattern, params: { pattern: "^[^@\\p{Cc}\\p{Cf}]*[^@\\p{Cc}\\p{Cf}\\p{Z}][^@\\p{Cc}\\p{Cf}]*$" } }]]
+        noRoutes: [404, 404, 404, 404, 404, 404, 404, 404, 404]
+        noToken: [400, [/body/token]]
+        claim: [{ open: true }, 400, 204, roleHeld, { open: false }]
+        declared: [404, 404]
+        policy: [200, { minLength: 8, requiredCharacters: [letter, digit] }, 200, { minLength: 12, requiredCharacters: [] }]
+        noDigit: [400, [{ pointer: /body/password, keyword: pattern, params: { pattern: "\\p{Nd}" } }], The password needs a digit., Hasło musi zawierać cyfrę.]
+        neither: [[minLength, pattern, pattern], The password needs a letter. The password needs a digit.]
+        onlyShort: [[minLength], false]
+        down: [503, ERR_IDENTITY_STORE_UNAVAILABLE, This is not possible right now. Try again later.]

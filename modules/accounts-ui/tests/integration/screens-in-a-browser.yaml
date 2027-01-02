@@ -1,0 +1,310 @@
+# The sign-in, account and user screens, used end to end in Google Chrome.
+kind: Telo.Application
+metadata:
+  name: AccountsUiScreensInABrowser
+  version: 1.0.0
+  description: Accounts are set up, signed in to, administered and recovered on the screens.
+imports: { Pw: ../../../playwright-local, App: ../../../app, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: desk }
+    source: ../__fixtures__/browser-notes.yaml
+    secrets: { setupToken: setup-token-0123456789 }
+    needs: { site: { url: "http://localhost" } }
+    ports: { http: 0 }
+  - kind: App.Instance
+    metadata: { name: strict }
+    source: ../__fixtures__/browser-notes.yaml
+    variables: { requiredCharacters: [digit] }
+    secrets: { setupToken: setup-token-0123456789 }
+    needs: { site: { url: "http://localhost" } }
+    ports: { http: 0 }
+  - { kind: Pw.Session, metadata: { name: tab }, host: !ref browser, viewport: { width: 1280, height: 900 } }
+targets: [!ref desk, !ref strict]
+steps:
+  - name: open
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !interpolate "http://localhost:${{ resources.desk.status.ports.http }}/" }
+  - name: administrator
+    invoke: { kind: Pw.RunCode, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      timeout: 3m
+      code: |
+        async (page) => {
+          const base = new URL(page.url()).origin;
+          const at = (path) => page.goto(base + path);
+          const seen = (text) => page.getByText(text).first().waitFor();
+          const fill = async (values, scope = '') => {
+            for (const [name, value] of Object.entries(values)) await page.fill(scope + ' [name=' + name + ']', value);
+          };
+          const signedIn = () => page.getByRole('link', { name: 'Your account' }).first().waitFor();
+          const signedOut = () => page.getByRole('link', { name: 'Sign in' }).first().waitFor();
+          const signIn = async (identifier, password, remember) => {
+            await at('/sign-in');
+            await fill({ identifier, password });
+            if (remember) await page.getByLabel('Remember me').click();
+            await page.press('[name=password]', 'Enter');
+            await signedIn();
+          };
+          const signOut = async () => {
+            await at('/account');
+            await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+            await signedOut();
+          };
+          await at('/sign-in/setup');
+          await fill({ token: 'setup-token-0123456789', identifier: 'ada@acme.example', name: 'Ada', password: 'the administrator password' });
+          await page.press('[name=password]', 'Enter');
+          await seen('Setup is closed');
+          // A browser restart keeps only the cookies that carry an expiry.
+          const restart = async () => {
+            const context = page.context();
+            const kept = (await context.cookies()).filter((cookie) => cookie.expires > 0);
+            await context.clearCookies();
+            await context.addCookies(kept);
+            await page.reload();
+          };
+          await signIn('ada@acme.example', 'the administrator password', false);
+          await restart();
+          await signedOut();
+          await signIn('ada@acme.example', 'the administrator password', true);
+          await restart();
+          await signedIn();
+          return { remembered: true };
+        }
+  - name: users
+    invoke: { kind: Pw.RunCode, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      timeout: 3m
+      code: |
+        async (page) => {
+          const base = new URL(page.url()).origin;
+          const at = (path) => page.goto(base + path);
+          const seen = (text) => page.getByText(text).first().waitFor();
+          const fill = async (values, scope = '') => {
+            for (const [name, value] of Object.entries(values)) await page.fill(scope + ' [name=' + name + ']', value);
+          };
+          const signedIn = () => page.getByRole('link', { name: 'Your account' }).first().waitFor();
+          const signedOut = () => page.getByRole('link', { name: 'Sign in' }).first().waitFor();
+          const signIn = async (identifier, password, remember) => {
+            await at('/sign-in');
+            await fill({ identifier, password });
+            if (remember) await page.getByLabel('Remember me').click();
+            await page.press('[name=password]', 'Enter');
+            await signedIn();
+          };
+          const signOut = async () => {
+            await at('/account');
+            await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+            await signedOut();
+          };
+          const dialog = page.getByRole('dialog').first();
+          const users = async () => (await (await page.request.get(base + '/api/users')).json()).rows;
+          const user = async (identifier) => (await users()).find((each) => each.identifier === identifier);
+          const roles = async (subject) =>
+            (await (await page.request.get(base + '/api/roles/-/assignments?subject=' + subject)).json()).assignments.map((each) => each.role);
+          const invitations = async () => (await (await page.request.get(base + '/api/users/invitations')).json()).rows;
+          await at('/admin/invitations');
+          const invite = async (email, name) => {
+            await page.getByRole('button', { name: 'Invite' }).or(page.getByRole('link', { name: 'Invite' })).first().click();
+            await fill({ email, name }, '[role=dialog] form:has([name=email])');
+            await dialog.getByRole('button', { name: 'Invite' }).click();
+            // The form closes the drawer it was sent from.
+            await dialog.waitFor({ state: 'detached' });
+            await page.getByRole('row', { name: new RegExp(email) }).waitFor();
+          };
+          await invite('bob@other.example', 'Bob');
+          await invite('eve@other.example', 'Eve');
+          const row = (email) => page.getByRole('row', { name: new RegExp(email) });
+          const sentAt = async () => (await invitations()).find((each) => each.email === 'bob@other.example').sentAt;
+          const first = await sentAt();
+          await row('bob@other.example').getByRole('button', { name: 'Send again' }).click();
+          while ((await sentAt()) === first) await page.waitForTimeout(100);
+          await row('eve@other.example').getByRole('button', { name: 'Revoke' }).click();
+          await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click();
+          await seen('Invitation revoked.');
+          await row('eve@other.example').waitFor({ state: 'detached' });
+          const pending = (await invitations()).map((each) => each.email);
+          await at('/admin/users');
+          await seen('ada@acme.example');
+          const invited = (await users()).map((each) => each.identifier);
+          const addUser = () =>
+            page.getByRole('button', { name: 'Add user' }).or(page.getByRole('link', { name: 'Add user' })).first().click();
+          await addUser();
+          await fill({ identifier: 'carol@acme.example', name: 'Carol', password: 'the first password of carol' }, '[role=dialog] form:has([name=identifier])');
+          await dialog.getByRole('button', { name: 'Create user' }).click();
+          await seen('User created.');
+          await dialog.waitFor({ state: 'detached' });
+          await page.getByRole('row', { name: /carol@/ }).getByRole('link', { name: 'Open the user' }).click();
+          await dialog.getByRole('button', { name: 'Set password' }).waitFor();
+          const editor = dialog.locator('form:not(:has([name=password]))').first();
+          await editor.locator('[name=name]').fill('Caroline');
+          await editor.locator('button[type=submit]').click();
+          await seen('Saved.');
+          const renamed = (await user('carol@acme.example')).name;
+          await editor.getByRole('checkbox').or(editor.getByRole('switch')).click();
+          await editor.locator('button[type=submit]').click();
+          await page.waitForFunction(async () => (await (await fetch('/api/users?disabled=true')).json()).rows.length === 1);
+          const disabled = (await user('carol@acme.example')).disabled;
+          await fill({ password: 'the second password of carol' }, '[role=dialog]');
+          await dialog.getByRole('button', { name: 'Set password' }).click();
+          await seen('Password set.');
+          const subject = (await user('carol@acme.example')).subject;
+          await dialog.getByRole('button', { name: /role/i }).first().waitFor();
+          await dialog.locator('[data-telo-part=field]:has-text("Role") button').first().click();
+          await page.getByRole('dialog').last().getByText('administrator').click();
+          await dialog.getByRole('button', { name: 'Add role' }).click();
+          await dialog.getByRole('button', { name: 'Remove' }).waitFor();
+          const given = await roles(subject);
+          await dialog.getByRole('button', { name: 'Remove' }).click();
+          await seen('No roles yet.');
+          const taken = await roles(subject);
+          await dialog.getByRole('button', { name: 'Delete user' }).click();
+          await page.getByRole('alertdialog').getByRole('button', { name: 'Delete user' }).click();
+          await seen('User deleted.');
+          const left = (await users()).map((each) => each.identifier);
+          await signOut();
+          return { pending, invited, renamed, disabled, given, taken, left };
+        }
+  - name: visitors
+    invoke: { kind: Pw.RunCode, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      timeout: 3m
+      code: |
+        async (page) => {
+          const base = new URL(page.url()).origin;
+          const at = (path) => page.goto(base + path);
+          const seen = (text) => page.getByText(text).first().waitFor();
+          const fill = async (values, scope = '') => {
+            for (const [name, value] of Object.entries(values)) await page.fill(scope + ' [name=' + name + ']', value);
+          };
+          const signedIn = () => page.getByRole('link', { name: 'Your account' }).first().waitFor();
+          const signedOut = () => page.getByRole('link', { name: 'Sign in' }).first().waitFor();
+          const signIn = async (identifier, password, remember) => {
+            await at('/sign-in');
+            await fill({ identifier, password });
+            if (remember) await page.getByLabel('Remember me').click();
+            await page.press('[name=password]', 'Enter');
+            await signedIn();
+          };
+          const signOut = async () => {
+            await at('/account');
+            await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+            await signedOut();
+          };
+          // The secret of the newest mail to an address, followed to the page that redeems it.
+          const follow = async (to, path) => {
+            const mail = await (await page.request.get(base + '/test/mail?to=' + encodeURIComponent(to))).json();
+            await at(path + '/' + mail.token);
+          };
+
+          await at('/sign-in/sign-up');
+          await fill({ email: 'dora@acme.example' });
+          await page.press('[name=email]', 'Enter');
+          await seen('If this address can sign up');
+          await follow('dora@acme.example', '/sign-in/sign-up');
+          await fill({ name: 'Dora', password: 'the first password of dora' });
+          await page.getByRole('button', { name: 'Create account' }).click();
+          await signedIn();
+          await signOut();
+
+          // Eve's invitation was revoked.
+          await follow('eve@other.example', '/sign-in/invitation');
+          await fill({ name: 'Eve', password: 'the first password of eve' });
+          await page.getByRole('button', { name: 'Accept' }).click();
+          await seen('This invitation no longer works.');
+
+          await follow('bob@other.example', '/sign-in/invitation');
+          await fill({ name: 'Bob', password: 'the first password of bob' });
+          await page.getByRole('button', { name: 'Accept' }).click();
+          await signedIn();
+          await signOut();
+
+          await at('/sign-in');
+          await page.getByRole('link', { name: 'Forgot your password?' }).click();
+          await fill({ email: 'dora@acme.example' });
+          await page.press('[name=email]', 'Enter');
+          await seen('If this address has an account');
+          await follow('dora@acme.example', '/sign-in/reset-password');
+          await fill({ password: 'the second password of dora' });
+          await page.getByRole('button', { name: 'Set password' }).click();
+          await seen('Your password is changed.');
+          await signIn('dora@acme.example', 'the second password of dora', false);
+
+          await at('/account');
+          await fill({ email: 'dora.new@acme.example', currentPassword: 'the second password of dora' });
+          await page.getByRole('button', { name: 'Change address' }).click();
+          await seen('If the address is free');
+          await follow('dora.new@acme.example', '/sign-in/confirm-email');
+          await page.getByRole('button', { name: 'Confirm address' }).click();
+          await seen('Your address is confirmed.');
+          await page.context().clearCookies();
+          await signIn('dora.new@acme.example', 'the second password of dora', false);
+          const session = await (await page.request.get(base + '/api/account/session')).json();
+          await page.context().clearCookies();
+          await signIn('ada@acme.example', 'the administrator password', false);
+          const read = async (path) => (await (await page.request.get(base + path)).json()).rows;
+          const joined = (await read('/api/users?sort=identifier')).map((each) => each.identifier);
+          const pending = (await read('/api/users/invitations')).map((each) => each.email);
+          return { signsInAs: session.user.identifier, joined, pending };
+        }
+  # The rules stand above the form before anything is typed, and a refusal names the one broken.
+  - name: openStrict
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.tab.status.session", url: !interpolate "http://localhost:${{ resources.strict.status.ports.http }}/sign-in/setup" }
+  - name: policy
+    invoke: { kind: Pw.RunCode, host: !ref browser }
+    inputs:
+      session: !cel "resources.tab.status.session"
+      timeout: 1m
+      code: |
+        async (page) => {
+          // The note draws the sentences it shows and keeps the others out of sight.
+          const rule = (text) => page.getByText(text, { exact: true }).filter({ visible: true });
+          await rule('The password needs at least 12 characters.').waitFor();
+          await rule('The password needs a digit.').waitFor();
+          const field = page.locator('[name=password]');
+          const above = (await rule('The password needs a digit.').boundingBox()).y < (await field.boundingBox()).y;
+          const unasked = await rule('The password needs a symbol or a space.').count() === 0
+            || !(await rule('The password needs a symbol or a space.').isVisible());
+          await page.fill('[name=token]', 'setup-token-0123456789');
+          await page.fill('[name=identifier]', 'ada@acme.example');
+          await field.fill('a long enough password');
+          await field.press('Enter');
+          await page.locator('[name=password][aria-invalid=true]').waitFor();
+          return { above, unasked, named: await rule('The password needs a digit.').count() };
+        }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        administrator: !cel "steps.administrator.result.value"
+        users: !cel "steps.users.result.value"
+        visitors: !cel "steps.visitors.result.value"
+        policy: !cel "steps.policy.result.value"
+      expected:
+        administrator: { remembered: true }
+        users:
+          renamed: Caroline
+          disabled: true
+          given: [administrator]
+          taken: []
+          left: [ada@acme.example]
+          pending: [bob@other.example]
+          invited: [ada@acme.example]
+        visitors:
+          signsInAs: dora.new@acme.example
+          joined: [ada@acme.example, bob@other.example, dora.new@acme.example]
+          pending: []
+        policy: { above: true, unasked: true, named: 2 }

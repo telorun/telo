@@ -1,0 +1,109 @@
+# accounts-ui's texts in Japanese.
+kind: Telo.TextTranslations
+metadata: { name: japaneseTranslations }
+lang: ja
+texts:
+  - { text: "Name or email", translation: "名前またはメール" }
+  - { text: "Password", translation: "パスワード" }
+  - { text: "Remember me", translation: "ログイン状態を保持する" }
+  - { text: "Username", translation: "ユーザー名" }
+  - { text: "Email", translation: "メール" }
+  - { text: "Name", translation: "名前" }
+  - { text: "New password", translation: "新しいパスワード" }
+  - { text: "Setup token", translation: "セットアップトークン" }
+  - { text: "Current password", translation: "現在のパスワード" }
+  - { text: "Signed in", translation: "サインイン日時" }
+  - { text: "Last used", translation: "最終使用" }
+  - { text: "Device", translation: "デバイス" }
+  - { text: "Address", translation: "アドレス" }
+  - { text: "This device", translation: "このデバイス" }
+  - { text: "Disabled", translation: "無効" }
+  - { text: "Created", translation: "作成日" }
+  - { text: "This password is too long. Choose a shorter one.", translation: "このパスワードは長すぎます。短いものを選んでください。" }
+  - { text: "This person no longer exists.", translation: "このユーザーはもう存在しません。" }
+  - { text: "Somebody already signs in with this name or address.", translation: "この名前またはアドレスはすでにサインインに使われています。" }
+  - { text: "This is not possible right now. Try again later.", translation: "現在は実行できません。しばらくしてからもう一度お試しください。" }
+  - { text: "Too many attempts. Try again later.", translation: "試行回数が多すぎます。しばらくしてからもう一度お試しください。" }
+  - { text: "This account is disabled.", translation: "このアカウントは無効になっています。" }
+  - { text: "The name or the password is not right.", translation: "名前またはパスワードが正しくありません。" }
+  - { text: "Somebody already uses this name. Choose another one.", translation: "この名前はすでに使われています。別の名前を選んでください。" }
+  - { text: "You cannot sign up here with this name or address.", translation: "この名前またはアドレスではここに登録できません。" }
+  - { text: "This link no longer works. Ask for a new one.", translation: "このリンクはもう使えません。新しいリンクを依頼してください。" }
+  - { text: "This invitation no longer works. Ask whoever sent it for a new one.", translation: "この招待はもう使えません。送信者に新しい招待を依頼してください。" }
+  - { text: "Somebody already signs in with this address.", translation: "このアドレスはすでにサインインに使われています。" }
+  - { text: "The setup token is not right.", translation: "セットアップトークンが正しくありません。" }
+  - { text: "Setup is closed: this application has its administrator.", translation: "セットアップは終了しています。このアプリケーションには管理者がいます。" }
+  - { text: "This name is already in use. Choose another one.", translation: "この名前は使用中です。別の名前を選んでください。" }
+  - { text: "The current password is not right.", translation: "現在のパスワードが正しくありません。" }
+  - { text: "This person holds permissions you do not.", translation: "このユーザーはあなたにない権限を持っています。" }
+  - { text: "You cannot disable or delete your own account.", translation: "自分のアカウントを無効にしたり削除したりすることはできません。" }
+  - { text: "The invitation may not have been sent. Check the address and invite again.", translation: "招待が送信されていない可能性があります。アドレスを確認して、もう一度招待してください。" }
+  - { text: "Sign in", translation: "サインイン" }
+  - { text: "Sign up", translation: "登録する" }
+  - { text: "If this address can sign up, a link is on its way to it. Nothing after a minute? Ask again.", translation: "このアドレスで登録できる場合、リンクを送信しています。1分たっても届きませんか。もう一度依頼してください。" }
+  - { text: "Send the link", translation: "リンクを送信" }
+  - { text: "If this address has an account, a link is on its way to it. Nothing after a minute? Ask again.", translation: "このアドレスのアカウントがある場合、リンクを送信しています。1分たっても届きませんか。もう一度依頼してください。" }
+  - { text: "Create the administrator", translation: "管理者を作成" }
+  - { text: "The administrator is created.", translation: "管理者を作成しました。" }
+  - { text: "Saved.", translation: "保存しました。" }
+  - { text: "Change address", translation: "アドレスを変更" }
+  - { text: "If the address is free, a link is on its way to it. Nothing after a minute? Ask again.", translation: "アドレスが未使用の場合、リンクを送信しています。1分たっても届きませんか。もう一度依頼してください。" }
+  - { text: "You sign in as {$identifier}.", translation: "{$identifier} としてサインインしています。" }
+  - { text: "A new address replaces {$identifier} as what you sign in with.", translation: "新しいアドレスは、サインイン名の {$identifier} に置き換わります。" }
+  - { text: "Sign out", translation: "サインアウト" }
+  - { text: "Change password", translation: "パスワードを変更" }
+  - { text: "Password changed. Your other devices are signed out.", translation: "パスワードを変更しました。他のデバイスはサインアウトしました。" }
+  - { text: "This is the device you are using.", translation: "現在使用中のデバイスです。" }
+  - { text: "Sign out everywhere else", translation: "他のすべてのデバイスからサインアウト" }
+  - { text: "Signed out everywhere else.", translation: "他のすべてのデバイスからサインアウトしました。" }
+  - { text: "Invite", translation: "招待" }
+  - { text: "Invitation sent.", translation: "招待を送信しました。" }
+  - { text: "Create user", translation: "ユーザーを作成" }
+  - { text: "User created.", translation: "ユーザーを作成しました。" }
+  - { text: "Set password", translation: "パスワードを設定" }
+  - { text: "Password set. The person is signed out everywhere.", translation: "パスワードを設定しました。このユーザーはすべてのデバイスからサインアウトしました。" }
+  - { text: "Setting a password signs the person out everywhere.", translation: "パスワードを設定すると、このユーザーはすべてのデバイスからサインアウトします。" }
+  - { text: "Sign out everywhere", translation: "すべてのデバイスからサインアウト" }
+  - { text: "Signed out everywhere.", translation: "すべてのデバイスからサインアウトしました。" }
+  - { text: "Delete user", translation: "ユーザーを削除" }
+  - { text: "Delete this user? This cannot be undone.", translation: "このユーザーを削除しますか。この操作は取り消せません。" }
+  - { text: "User deleted.", translation: "ユーザーを削除しました。" }
+  - { text: "Forgot your password?", translation: "パスワードをお忘れですか" }
+  - { text: "Create an account", translation: "アカウントを作成" }
+  - { text: "Back to sign in", translation: "サインインに戻る" }
+  - { text: "Finish signing up", translation: "登録を完了する" }
+  - { text: "Create account", translation: "アカウントを作る" }
+  - { text: "Ask for a new link", translation: "新しいリンクを依頼" }
+  - { text: "Set a new password", translation: "新しいパスワードを設定" }
+  - { text: "Your password is changed. Sign in with the new one.", translation: "パスワードを変更しました。新しいパスワードでサインインしてください。" }
+  - { text: "Accept your invitation", translation: "招待を承諾する" }
+  - { text: "Accept", translation: "承諾" }
+  - { text: "Confirm your address", translation: "アドレスを確認する" }
+  - { text: "The address replaces the name you sign in with.", translation: "このアドレスがサインイン名に置き換わります。" }
+  - { text: "Confirm address", translation: "アドレスを確認" }
+  - { text: "Your address is confirmed. Sign in with it from now on.", translation: "アドレスを確認しました。今後はこのアドレスでサインインしてください。" }
+  - { text: "First administrator", translation: "最初の管理者" }
+  - { text: "Your account", translation: "アカウント" }
+  - { text: "Your devices", translation: "デバイス一覧" }
+  - { text: "Users", translation: "ユーザー" }
+  - { text: "Add user", translation: "ユーザーを追加" }
+  - { text: "Open the user", translation: "ユーザーを開く" }
+  - { text: "User", translation: "ユーザー" }
+  - { text: "Invitations", translation: "招待" }
+  - { text: "Invite somebody", translation: "ユーザーを招待" }
+  - { text: "Sent", translation: "送信日時" }
+  - { text: "Expires", translation: "有効期限" }
+  - { text: "Expired", translation: "期限切れ" }
+  - { text: "Send again", translation: "再送信" }
+  - { text: "Revoke", translation: "取り消す" }
+  - { text: "Revoke this invitation? Its link stops working.", translation: "この招待を取り消しますか？リンクは使えなくなります。" }
+  - { text: "Invitation revoked.", translation: "招待を取り消しました。" }
+  - { text: "This invitation is no longer open. Reload the page.", translation: "この招待はもう有効ではありません。ページを再読み込みしてください。" }
+  - { text: "You do not have access to this.", translation: "これにアクセスする権限がありません。" }
+  - { text: "The password needs at least {$limit} characters.", translation: "パスワードは{$limit}文字以上必要です。" }
+  - { text: "The password needs a letter.", translation: "パスワードには文字（数字・記号以外）が必要です。" }
+  - { text: "The password needs an uppercase letter.", translation: "パスワードには大文字が必要です。" }
+  - { text: "The password needs a lowercase letter.", translation: "パスワードには小文字が必要です。" }
+  - { text: "The password needs a digit.", translation: "パスワードには数字が必要です。" }
+  - { text: "The password needs a symbol or a space.", translation: "パスワードには記号またはスペースが必要です。" }
+  - { text: "{$name}", translation: "{$name}" }

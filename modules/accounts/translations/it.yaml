@@ -1,0 +1,17 @@
+# The built-in mails in Italian.
+kind: Self.Translations
+metadata: { name: italianTranslations }
+lang: it
+messages:
+  signUpSubject: "Conferma il tuo indirizzo per {$host}"
+  signUpText: "Apri questo link per completare la registrazione: {$link} — Se non hai fatto tu la richiesta, ignora questa email."
+  accountExistsSubject: "Hai già un account su {$host}"
+  accountExistsText: "Qualcuno, probabilmente tu, ha provato a registrarsi con questo indirizzo. Esiste già un account. Accedi qui: {$link}"
+  invitationSubject: "Hai ricevuto un invito per {$host}"
+  invitationText: "Apri questo link per accettare l’invito: {$link}"
+  passwordResetSubject: "Imposta una nuova password per {$host}"
+  passwordResetText: "Apri questo link per impostare una nuova password: {$link} — Se non hai fatto tu la richiesta, ignora questa email. La tua password non è cambiata."
+  emailChangeSubject: "Conferma il tuo nuovo indirizzo per {$host}"
+  emailChangeText: "Apri questo link per accedere d’ora in poi con questo indirizzo: {$link} — Se non hai fatto tu la richiesta, ignora questa email."
+  emailChangedSubject: "Il tuo indirizzo per {$host} è stato modificato"
+  emailChangedText: "Il tuo account su {$host} ora usa un altro indirizzo per l’accesso; questo non funziona più. Se non hai fatto tu la modifica, qualcun altro potrebbe avere accesso al tuo account: contatta chi gestisce {$host}."
