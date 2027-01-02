@@ -16,12 +16,12 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  Http: ../../../../../modules/http-server
-  HttpDispatch: ../../../../../modules/http-dispatch
-  DataModel: ../../../../../modules/data-model
-  Ui: ../../../../../modules/ui
-  UiReact: ../../../../../modules/ui-react
-  Radix: ../../../../../modules/ui-react-radix
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.26.0#sha256-CIpcDYG9cRPzhlDIAQF0tcrKCTWAhm6iS9rxgOw8zJI
+  DataModel: oci://ghcr.io/telorun/data-model@0.7.1#sha256-NjwjPucn_BadmoJTd4bPHkA2holvDzkKDzQ0DTY5TMY
+  Ui: oci://ghcr.io/telorun/ui@0.26.0#sha256-Ithj7jufS5yJo1nc3pFGnlpDw5IQ3JQX7vkav3JX5QY
+  UiReact: oci://ghcr.io/telorun/ui-react@0.30.0#sha256-xXJdll8XRA826O0sz41zntPwJjW5li2qkVF2f5hhcSM
+  Radix: oci://ghcr.io/telorun/ui-react-radix@0.26.0#sha256-HzGmgYWkuPudMG_P6N6-0-Sti9Waue3oR8Iv-eF06JI
 # The backend the screen calls — stub routes answering fixture data — and the
 # Polish translation, each in a file of its own.
 include: [../../../stub-api.yaml, ../../../polish.yaml]

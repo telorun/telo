@@ -5,7 +5,7 @@ metadata:
   name: CollectedRecords
   version: 1.0.0
   description: The table scraped records are kept in.
-imports: { SQLite: ../../modules/sqlite }
+imports: { SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk }
 exports: { resources: [items] }
 ---
 kind: SQLite.Table

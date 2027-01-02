@@ -10,9 +10,9 @@ metadata:
     there, and each of those is asserted. The declared page is asked for too:
     its buttons must post to the routes that answer with what they draw.
 imports:
-  App: ../../../../modules/app
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Assert: oci://ghcr.io/telorun/assert@0.26.3#sha256-5ZiF6dfMgkl64MzudBUV5OZZTz4RuEchm8M-FDZzBjY
 variables:
   scratchDir:
     env: REPORT_GENERATOR_TEST_SCRATCH_DIR

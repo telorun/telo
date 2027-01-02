@@ -7,10 +7,10 @@ metadata:
     an allowance of one message, the next is a 429 with `Retry-After`; a message
     request over 16 KiB is a 413 and starts no conversation.
 imports:
-  App: ../../../modules/app
-  Server: ../../../modules/http-server
-  HttpClient: ../../../modules/http-client
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Server: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Assert: oci://ghcr.io/telorun/assert@0.26.3#sha256-5ZiF6dfMgkl64MzudBUV5OZZTz4RuEchm8M-FDZzBjY
   StandIn: ./__fixtures__/stand-in
 variables:
   stateRoot:

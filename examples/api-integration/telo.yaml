@@ -14,11 +14,11 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  OAuth: ../../modules/oauth-client
-  HttpClient: ../../modules/http-client
-  KvStoreSql: ../../modules/kv-store-sql
-  SQLite: ../../modules/sqlite
-  Console: ../../modules/console
+  OAuth: oci://ghcr.io/telorun/oauth-client@0.17.0#sha256-P5XgqOE9yKfENCv2ou5sbAoFi6UMHigUaTWckp6OK_U
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.23.0#sha256-uLvByBELoPjWXtZN-QPR9HXc1aAlsTC7o_DVweWGQtk
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Console: oci://ghcr.io/telorun/console@0.21.1#sha256-3fBRm5z2vX1e3VODt_0E7d2xMgvP0eOPa5kmGByIcbo
 targets:
   - !ref migrate
   - !ref signInIfNeeded

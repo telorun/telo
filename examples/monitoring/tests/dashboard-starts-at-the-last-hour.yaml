@@ -7,13 +7,13 @@ metadata:
     dashboard opens on the last 60 minutes, draws a point for each of those minutes
     and reads 0 % failed calls.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Assert: ../../../modules/assert
-  Metrics: ../../../modules/metrics-sqlite
-  SQLite: ../../../modules/sqlite
-  OTLPReceiver: ../../../modules/otlp-receiver
-  Http: ../../../modules/http-server
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Assert: oci://ghcr.io/telorun/assert@0.26.3#sha256-5ZiF6dfMgkl64MzudBUV5OZZTz4RuEchm8M-FDZzBjY
+  Metrics: oci://ghcr.io/telorun/metrics-sqlite@0.6.0#sha256-yrufzwqpEImq3s3noQRz3fQaH7B4JEyCYc_zvcfOA1c
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  OTLPReceiver: oci://ghcr.io/telorun/otlp-receiver@0.4.0#sha256-ceMBgd0Lcw1uWXugyBVRSgE9nB8A0tD1Ubj6Va1ut-0
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
 variables:
   scratchDir:
     env: MONITORING_TEST_SCRATCH_DIR

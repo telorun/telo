@@ -19,19 +19,19 @@ metadata:
 requires: { telo: ">=unreleased" }
 imports:
   Monitoring:
-    source: ../../blueprints/monitoring
+    source: oci://ghcr.io/telorun/blueprints/monitoring@0.11.0#sha256-ZpKcdz10-YQ20O3m4haYNN0velZxjpFSRnikV4VcO9E
     resources: { connection: !ref db, mail: !ref mail }
     variables:
       port: !cel "ports.http"
       recipient: !cel "variables.recipient"
       groupWait: !cel "variables.groupWait"
-  Metrics: ../../modules/metrics-sqlite
-  AlertRules: ../../modules/alert-rules-sqlite
-  SQLite: ../../modules/sqlite
-  Mail: ../../modules/mail
-  Http: ../../modules/http-server
-  SemanticLayer: ../../modules/semantic-layer
-  SemanticLayerMetrics: ../../modules/semantic-layer-metrics
+  Metrics: oci://ghcr.io/telorun/metrics-sqlite@0.6.0#sha256-yrufzwqpEImq3s3noQRz3fQaH7B4JEyCYc_zvcfOA1c
+  AlertRules: oci://ghcr.io/telorun/alert-rules-sqlite@0.6.0#sha256-Aj3q4MKZCFItmAX7IJnEguPr8uv4cDCZ8517lS4BHgQ
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Mail: oci://ghcr.io/telorun/mail@0.5.2#sha256-gGnGu3GCwkjTT5-3ypzTvILafORXVfGqCwfyR5O2QbU
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  SemanticLayer: oci://ghcr.io/telorun/semantic-layer@0.3.0#sha256-3DDAn-8PNwsm9Z8doQ32eV4ARJFBTccBBrra35dxh2M
+  SemanticLayerMetrics: oci://ghcr.io/telorun/semantic-layer-metrics@0.3.0#sha256-m3oEXuMaViBpg_ON5eO-vBqF7aKQbN74RliTu_m8svI
 variables:
   dbFile:
     env: DB_FILE

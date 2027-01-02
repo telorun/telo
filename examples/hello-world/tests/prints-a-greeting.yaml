@@ -7,7 +7,7 @@ metadata:
     smallest example there is, and the one most likely to be read first — so what
     it prints is part of its contract.
 imports:
-  Assert: ../../../modules/assert
+  Assert: oci://ghcr.io/telorun/assert@0.26.3#sha256-5ZiF6dfMgkl64MzudBUV5OZZTz4RuEchm8M-FDZzBjY
 targets:
   - !ref test
 ---

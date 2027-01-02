@@ -7,7 +7,7 @@ metadata:
     how long the conversation is, so a test can see the whole history reach it
     without a provider or a key. A user message mentioning an order is answered
     with a call to the first tool offered instead.
-imports: { Ai: ../../../../modules/ai }
+imports: { Ai: oci://ghcr.io/telorun/ai@0.45.0#sha256-V5EeriPCK6GJBbm0y0DuIgnIjAnDEK4Do_CQd8TZ6FU }
 exports: { kinds: [Model] }
 ---
 kind: Telo.Definition

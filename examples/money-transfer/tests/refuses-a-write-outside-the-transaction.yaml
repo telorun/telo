@@ -5,7 +5,7 @@ metadata:
   description: >-
     `examples/money-transfer/broken.yaml` calls a transaction-bound statement from outside
     its transaction. The static check refuses it before anything runs.
-imports: { Assert: ../../../modules/assert }
+imports: { Assert: oci://ghcr.io/telorun/assert@0.26.3#sha256-5ZiF6dfMgkl64MzudBUV5OZZTz4RuEchm8M-FDZzBjY }
 targets:
   - !ref check
 ---

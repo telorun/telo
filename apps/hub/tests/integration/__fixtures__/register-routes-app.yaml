@@ -3,12 +3,12 @@
 kind: Telo.Application
 metadata: { name: HubRegisterRoutesApp, version: 1.0.0 }
 imports:
-  App: ../../../../../modules/app
-  Sql: ../../../../../modules/sql
-  Postgres: ../../../../../modules/postgres
-  ApiKey: ../../../../../modules/api-key
-  HttpClient: ../../../../../modules/http-client
-  Assert: ../../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Sql: oci://ghcr.io/telorun/sql@0.36.0#sha256-d3Xg2o5Ag5wxr7rSPJy1Ejsjzz-Ywi22n6oc5Yp79ZQ
+  Postgres: oci://ghcr.io/telorun/postgres@0.18.0#sha256-qdPj-Ez4Y07gaOlOFPoQFCdaZH0H6-oGpYLGftjFSJA
+  ApiKey: oci://ghcr.io/telorun/api-key@0.7.0#sha256-aFzfserWvGLZwdGevdEVr86L0rO7Pwithg4BDP8LyY8
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Assert: oci://ghcr.io/telorun/assert@0.26.3#sha256-5ZiF6dfMgkl64MzudBUV5OZZTz4RuEchm8M-FDZzBjY
   Schema:
     source: ../../../hub-schema.yaml
     resources: { connection: !ref db }

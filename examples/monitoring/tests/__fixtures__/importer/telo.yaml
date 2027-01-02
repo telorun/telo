@@ -4,16 +4,16 @@ kind: Telo.Application
 metadata: { name: MonitoringImporter, version: 1.0.0 }
 imports:
   Monitoring:
-    source: ../../../../../blueprints/monitoring
+    source: oci://ghcr.io/telorun/blueprints/monitoring@0.11.0#sha256-ZpKcdz10-YQ20O3m4haYNN0velZxjpFSRnikV4VcO9E
     resources: { connection: !ref db, mail: !ref mail }
     variables: { port: !cel "ports.console", recipient: oncall@example.com }
-  AuthBearer: ../../../../../modules/auth-bearer
-  DashboardUi: ../../../../../modules/dashboard-ui
-  Dashboards: ../../../../../modules/dashboard
-  Visualization: ../../../../../modules/visualization
-  Http: ../../../../../modules/http-server
-  SQLite: ../../../../../modules/sqlite
-  Mail: ../../../../../modules/mail
+  AuthBearer: oci://ghcr.io/telorun/auth-bearer@0.11.0#sha256-S7YPNc3vrobWsze_3i2rI3Qwfc1ljLjK3K6tvlXes5s
+  DashboardUi: oci://ghcr.io/telorun/dashboard-ui@0.3.0#sha256-9hXcXuvTlhlOWftXn1g27ld3NDDVdZpc38aRCJenZkQ
+  Dashboards: oci://ghcr.io/telorun/dashboard@0.3.0#sha256-xfF-BXl3bPdCWeujEcEclyF0RoP0ErSxVHVdiB7egAw
+  Visualization: oci://ghcr.io/telorun/visualization@0.3.0#sha256-pjQ6IiBXjPvempR-2IrVKvtJKMdjFzCQBPqiFfUfFUA
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Mail: oci://ghcr.io/telorun/mail@0.5.2#sha256-gGnGu3GCwkjTT5-3ypzTvILafORXVfGqCwfyR5O2QbU
 targets: [!ref Monitoring.stack, !ref server]
 ports:
   http: { env: PORT, protocol: http, default: 0 }

@@ -8,10 +8,10 @@ metadata:
     to write or read outside the website's directory is refused, with nothing
     written there.
 imports:
-  App: ../../../modules/app
-  Server: ../../../modules/http-server
-  Assert: ../../../modules/assert
-  Fs: ../../../modules/fs
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  Server: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  Assert: oci://ghcr.io/telorun/assert@0.26.3#sha256-5ZiF6dfMgkl64MzudBUV5OZZTz4RuEchm8M-FDZzBjY
+  Fs: oci://ghcr.io/telorun/fs@0.17.2#sha256-A01iAcFEKhOd9SG4LoA-TbdW1cxjZA3ErB881EiW5JE
   StandIn: ./__fixtures__/stand-in
 variables:
   stateRoot:

@@ -19,21 +19,21 @@ metadata:
 requires: { telo: ">=unreleased" }
 lang: en
 imports:
-  AiConversationSql: ../../modules/ai-conversation-sql
-  Anthropic: ../../modules/anthropic
-  BlobFs: ../../modules/blob-fs
-  CacheMemory: ../../modules/cache-memory
-  Chat: ../../modules/ai-chat
-  Fs: ../../modules/fs
-  Http: ../../modules/http-server
-  HttpClient: ../../modules/http-client
-  MediaType: ../../modules/media-type
-  RateLimit: ../../modules/rate-limit
-  RecordStreamSql: ../../modules/record-stream-sql
-  Scheduler: ../../modules/scheduler
-  SQLite: ../../modules/sqlite
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  AiConversationSql: oci://ghcr.io/telorun/ai-conversation-sql@0.15.0#sha256-8hPDObDOR5ZAwPrqzve820Wzz93d_s-2r5I3QNNSe1U
+  Anthropic: oci://ghcr.io/telorun/anthropic@0.22.0#sha256-UkfY-kGcHaBC2l66cU2YgLio7WDrADxfpwbpE5ykB3k
+  BlobFs: oci://ghcr.io/telorun/blob-fs@0.6.1#sha256-vC2v05MwMOFlpr5cC8TBemEc3N9zYXxFBKoCAQXQ3qo
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.1#sha256-2nr5RJExSJIVQFCaiXzkdkumnjk2UjQA2f_IBN4DMj4
+  Chat: oci://ghcr.io/telorun/ai-chat@0.19.0#sha256-dt6JzIvcxwdqN148xBKheJnaV17MhhdvFTUh2CnUT2s
+  Fs: oci://ghcr.io/telorun/fs@0.17.2#sha256-A01iAcFEKhOd9SG4LoA-TbdW1cxjZA3ErB881EiW5JE
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  MediaType: oci://ghcr.io/telorun/media-type@0.4.1#sha256-SPax5x-R_Lsdxo_M5UA3foWpEIBWw65QQnqNeMXBqig
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.1#sha256-DYqEm1PHVpEd3KlZKfZAd6jqjc4D_q3wnGs1JTgqwBg
+  RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@0.17.1#sha256-ebWX1rRlOczLfIP6UOD4-oC9PCVNn8PI22PhVkMfZOU
+  Scheduler: oci://ghcr.io/telorun/scheduler@0.15.0#sha256-TmvCVSjsvc9xUGEOcR1AyWxHsaBR5UGh8p57Zq1MJHY
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Ui: oci://ghcr.io/telorun/ui@0.26.0#sha256-Ithj7jufS5yJo1nc3pFGnlpDw5IQ3JQX7vkav3JX5QY
+  UiReact: oci://ghcr.io/telorun/ui-react@0.30.0#sha256-xXJdll8XRA826O0sz41zntPwJjW5li2qkVF2f5hhcSM
 targets:
   - name: prepare
     invoke: { kind: Fs.DirectoryCreation, cwd: !cel "variables.siteDir" }

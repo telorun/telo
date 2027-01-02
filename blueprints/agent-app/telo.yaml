@@ -22,10 +22,10 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.153.0"
 imports:
-  Http: ../../modules/http-server
-  Ai: ../../modules/ai
-  SQLite: ../../modules/sqlite
-  RateLimit: ../../modules/rate-limit
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  Ai: oci://ghcr.io/telorun/ai@0.45.0#sha256-V5EeriPCK6GJBbm0y0DuIgnIjAnDEK4Do_CQd8TZ6FU
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.1#sha256-DYqEm1PHVpEd3KlZKfZAd6jqjc4D_q3wnGs1JTgqwBg
 exports: { kinds: [App] }
 ---
 kind: Telo.Definition

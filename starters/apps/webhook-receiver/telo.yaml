@@ -35,13 +35,13 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  Http: ../../../modules/http-server
-  AuthBearer: ../../../modules/auth-bearer
-  SQLite: ../../../modules/sqlite
-  Idempotency: ../../../modules/idempotency
-  KvStoreSql: ../../../modules/kv-store-sql
-  Schedule: ../../../modules/scheduler
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  AuthBearer: oci://ghcr.io/telorun/auth-bearer@0.11.0#sha256-S7YPNc3vrobWsze_3i2rI3Qwfc1ljLjK3K6tvlXes5s
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Idempotency: oci://ghcr.io/telorun/idempotency@0.16.1#sha256-tyX_kOcu1t1O7owAgsrudJrDC7PHw-s3AwGmlyjReOM
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.23.0#sha256-uLvByBELoPjWXtZN-QPR9HXc1aAlsTC7o_DVweWGQtk
+  Schedule: oci://ghcr.io/telorun/scheduler@0.15.0#sha256-TmvCVSjsvc9xUGEOcR1AyWxHsaBR5UGh8p57Zq1MJHY
+  Console: oci://ghcr.io/telorun/console@0.21.1#sha256-3fBRm5z2vX1e3VODt_0E7d2xMgvP0eOPa5kmGByIcbo
 targets:
   - !ref migrate
   - !ref server

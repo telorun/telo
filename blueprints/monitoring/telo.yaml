@@ -15,25 +15,25 @@ metadata:
 requires: { telo: ">=0.152.0" }
 imports:
   # Relative rather than pinned: publishing rewrites them to the versions in use.
-  Http: ../../modules/http-server
-  Metrics: ../../modules/metrics-sqlite
-  Alerting: ../../modules/alerting-sqlite
-  AlertRules: ../../modules/alert-rules-sqlite
-  QueueSqlite: ../../modules/queue-sqlite
-  SQLite: ../../modules/sqlite
-  Mail: ../../modules/mail
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  MetricsUi: ../../modules/metrics-ui
-  AlertingUi: ../../modules/alerting-ui
-  AlertRulesUi: ../../modules/alert-rules-ui
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  Metrics: oci://ghcr.io/telorun/metrics-sqlite@0.6.0#sha256-yrufzwqpEImq3s3noQRz3fQaH7B4JEyCYc_zvcfOA1c
+  Alerting: oci://ghcr.io/telorun/alerting-sqlite@0.8.0#sha256-EAgQEmGH0VRcPLzBlxH_IN2WKWfJjq1mpjT_ptBRVn4
+  AlertRules: oci://ghcr.io/telorun/alert-rules-sqlite@0.6.0#sha256-Aj3q4MKZCFItmAX7IJnEguPr8uv4cDCZ8517lS4BHgQ
+  QueueSqlite: oci://ghcr.io/telorun/queue-sqlite@0.14.0#sha256-_WQ6qBS1UyJotZKcLIm2UpTzhAuTLhIptf4PSDMUDvU
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
+  Mail: oci://ghcr.io/telorun/mail@0.5.2#sha256-gGnGu3GCwkjTT5-3ypzTvILafORXVfGqCwfyR5O2QbU
+  Ui: oci://ghcr.io/telorun/ui@0.26.0#sha256-Ithj7jufS5yJo1nc3pFGnlpDw5IQ3JQX7vkav3JX5QY
+  UiReact: oci://ghcr.io/telorun/ui-react@0.30.0#sha256-xXJdll8XRA826O0sz41zntPwJjW5li2qkVF2f5hhcSM
+  MetricsUi: oci://ghcr.io/telorun/metrics-ui@0.8.0#sha256-kNnspBce3StqJBYshQLlj8mSf_DlUtCfOAcF3T34FIk
+  AlertingUi: oci://ghcr.io/telorun/alerting-ui@0.9.0#sha256-SXSLHtxKEWQG2ru2Y1REGViwGqJHFgGyd4vN_lqSl2U
+  AlertRulesUi: oci://ghcr.io/telorun/alert-rules-ui@0.9.0#sha256-5vIOjMQy1FvTY10vT3sQVeoHrg2SNszIECKnkAqUvwM
   # The runtime's own instruments, which the dashboard reads.
-  RuntimeMetrics: ../../modules/metrics
-  SemanticLayer: ../../modules/semantic-layer
-  SemanticLayerMetrics: ../../modules/semantic-layer-metrics
-  Visualization: ../../modules/visualization
-  Dashboards: ../../modules/dashboard
-  DashboardUi: ../../modules/dashboard-ui
+  RuntimeMetrics: oci://ghcr.io/telorun/metrics@0.4.0#sha256-zI1Yc9thdBK35mliBVFstmyawoE1zvDqj5KSvJucqbQ
+  SemanticLayer: oci://ghcr.io/telorun/semantic-layer@0.3.0#sha256-3DDAn-8PNwsm9Z8doQ32eV4ARJFBTccBBrra35dxh2M
+  SemanticLayerMetrics: oci://ghcr.io/telorun/semantic-layer-metrics@0.3.0#sha256-m3oEXuMaViBpg_ON5eO-vBqF7aKQbN74RliTu_m8svI
+  Visualization: oci://ghcr.io/telorun/visualization@0.3.0#sha256-pjQ6IiBXjPvempR-2IrVKvtJKMdjFzCQBPqiFfUfFUA
+  Dashboards: oci://ghcr.io/telorun/dashboard@0.3.0#sha256-xfF-BXl3bPdCWeujEcEclyF0RoP0ErSxVHVdiB7egAw
+  DashboardUi: oci://ghcr.io/telorun/dashboard-ui@0.3.0#sha256-9hXcXuvTlhlOWftXn1g27ld3NDDVdZpc38aRCJenZkQ
 resources:
   connection:
     kind: SQLite.Connection

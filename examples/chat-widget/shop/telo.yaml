@@ -12,13 +12,13 @@ metadata:
 lang: en
 requires: { telo: ">=0.133.0" }
 imports:
-  Http: ../../../modules/http-server
-  HttpDispatch: ../../../modules/http-dispatch
-  Session: ../../../modules/session
-  Jose: ../../../modules/jose
-  Scheduler: ../../../modules/scheduler
-  KvStoreSql: ../../../modules/kv-store-sql
-  SQLite: ../../../modules/sqlite
+  Http: oci://ghcr.io/telorun/http-server@0.54.1#sha256-g_yiqyFUXV_MMNvW81hrn7Zx_KCYfWqK8JswXTsa3Sg
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.26.0#sha256-CIpcDYG9cRPzhlDIAQF0tcrKCTWAhm6iS9rxgOw8zJI
+  Session: oci://ghcr.io/telorun/session@0.7.1#sha256-5bAbsbVVD_ecwH4izQ_m__Jks0A8ld3ekQvyDoOSxkY
+  Jose: oci://ghcr.io/telorun/jose@0.6.0#sha256-RuruyzbOCWBO-kgyTv7ZzzqLYBYWKTi62YZggbtSvk8
+  Scheduler: oci://ghcr.io/telorun/scheduler@0.15.0#sha256-TmvCVSjsvc9xUGEOcR1AyWxHsaBR5UGh8p57Zq1MJHY
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.23.0#sha256-uLvByBELoPjWXtZN-QPR9HXc1aAlsTC7o_DVweWGQtk
+  SQLite: oci://ghcr.io/telorun/sqlite@0.21.0#sha256-vaXZyhF54P2VWCNRa7C7E5TOT994rzq08Ob9IF0QgYk
 variables:
   origin: { env: SHOP_URL, type: string, default: "http://127.0.0.1:8081", description: "The shop's own address; an https one makes the session cookie Secure." }
   chatUrl: { env: CHAT_URL, type: string, default: "http://127.0.0.1:8080", description: The chat's address. }

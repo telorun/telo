@@ -8,10 +8,10 @@ metadata:
     `index.html`, its steps kept with the conversation. Needs
     `ANTHROPIC_API_KEY` and the network, so only the live suite runs it.
 imports:
-  App: ../../../../modules/app
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
-  Fs: ../../../../modules/fs
+  App: oci://ghcr.io/telorun/app@0.12.1#sha256-wH6E93o9pdEsGmLb0x1S7uMdBUXr7GdtrqveTdKSAdE
+  HttpClient: oci://ghcr.io/telorun/http-client@0.30.0#sha256-xtS3fDpBsmyIZo7WgMoNlYLMldA3GcG225wKWN_rBwI
+  Assert: oci://ghcr.io/telorun/assert@0.26.3#sha256-5ZiF6dfMgkl64MzudBUV5OZZTz4RuEchm8M-FDZzBjY
+  Fs: oci://ghcr.io/telorun/fs@0.17.2#sha256-A01iAcFEKhOd9SG4LoA-TbdW1cxjZA3ErB881EiW5JE
 variables:
   stateRoot:
     env: BUILD_A_WEBSITE_TEST_DIR
