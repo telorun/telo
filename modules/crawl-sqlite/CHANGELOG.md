@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - 2027-01-02
+### Added
+* Breaking: runs on the telo that reads needs as `needs.<name>`, on which earlier versions of this module no longer start; run `telo upgrade` for its import.
+
 ## 0.8.0 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

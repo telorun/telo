@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.45.0 - 2027-01-02
+### Added
+* `Ai.Subagent` takes its own tools, typed arguments, a guard, caller facts and a checked answer, and `Ai.AgentStream` now shows every subagent's run, which changes what consumers receive.
+
+  - `Ai.Subagent` takes `toolProviders` and `textTools`, so it can hold tools its starter lacks; one with its own `toolProviders` inherits no `textTools`.
+  - `parameters` make it a tool under its `types` name; `contextType`, `prompt`, `guard`, `structuredOutput` and `result` type its call, refuse a start and check the answer.
+  - Breaking: the stream now emits `subagent-start`, `subagent-part` and `subagent-finish`; drop them before forwarding to a browser, and accept them in a consumer that refuses unknown types.
+  - Breaking: a `catches:` listing every code of an agent must add `ERR_AI_STRUCTURED_OUTPUT_INVALID`, `ERR_AI_STRUCTURED_OUTPUT_REFUSED` and `ERR_MODEL_TOOL_ARGUMENTS_INVALID`.
+  - Breaking: a tool call with unreadable arguments no longer ends the run; it carries `argumentsError` in place of `arguments`, so code reading a model's calls must check it.
+  - Breaking: agents set `cacheBreakpoint` on the last message of each step that offers tools, so a model you write receives that message's content as a list of parts.
+  - `finish.usage` sums every `step-finish` at every depth; `step-finish` names its `model`, and failed results carry `code` and `error`.
+  - A `textTools` call now emits a `tool-call` part with `origin: text` and is recorded in `textCalls`; `Ai.StructuredOutput` accepts an answer in one code fence.
+  - `telo check` refuses name clashes and unknown tool names three levels down (`AI_SUBAGENT_CHILD_TOOL_COLLISION`, `AI_SUBAGENT_CHILD_OWN_TOOL_UNKNOWN`), missing facts as `CONTRACT_INPUTS_MISMATCH`.
+  - Breaking: this version needs the telo release it ships with; upgrade telo before upgrading the module.
+
 ## 0.44.0 - 2026-12-31
 ### Added
 * A text part can be marked `kind: message-context`, for what a client reported beside a person's message; it is the one mark without a `toolCallId`.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.0 - 2027-01-02
+### Added
+* `Chat.Conversation` shows and keeps what subagents do and can pass its agent facts through `inputs`.
+  - Breaking: an existing chat with subagents now sends and stores their steps; set `showSubagentWork: false` to keep them from the browser.
+  - Breaking: the live `tool-result` event's `result` is now the text the model read, not the tool's own output, so a client reading its fields gets text.
+  - Breaking: a client that refuses unknown events must accept `subagent-start` and `subagent-event`.
+  - `inputs: { context: ... }` gives the agent caller facts, and `Chat.SubagentEntries` reads a run's steps.
+  - Failed calls read as failed after the turn, text-call results are no longer stored as the person's words, and a text call can be approved.
+
 ## 0.18.0 - 2026-12-31
 ### Added
 * Breaking: this version needs the telo release it ships with, because the modules it imports do; upgrade telo before upgrading this module.

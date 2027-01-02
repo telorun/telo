@@ -1,4 +1,0 @@
-units:
-  modules/http-server: Fixed
-body: "Serving a request costs less CPU: per-request state and the request logger are
-  set up only as far as the request needs them."

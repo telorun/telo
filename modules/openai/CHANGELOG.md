@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.33.0 - 2027-01-02
+### Added
+* A broken tool call no longer fails the answer, and the Responses kinds replay the reasoning of every turn of a tool loop.
+  - Breaking: a call whose arguments cannot be read carries `argumentsError` in place of `arguments` and is no longer raised as `ERR_MODEL_TOOL_ARGUMENTS_INVALID`; check it before reading `arguments`.
+  - On the Responses kinds `providerState` holds every turn that reasoned, in order and with its `phase`, not only the newest.
+  - On the Responses kinds a reply cut off while holding calls now has `finishReason` `length` or `content-filter`, not `tool-calls`.
+  - Breaking: this version needs the telo release it ships with; upgrade telo before upgrading the module.
+
 ## 0.31.0 - 2026-12-29
 ### Fixed
 * The controller holds no comment and is ASCII, so Node keeps it in memory at one byte per character; the license notices of the code it inlines ship as `<path>.LEGAL.txt` beside it.

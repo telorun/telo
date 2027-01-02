@@ -1,5 +1,0 @@
-units:
-  modules/assert: Fixed
-body: "`Assert.Manifest` gives a `runs` / `runFails` fixture 300s instead of 120s before
-  cancelling it, so a large application still loading on a slow machine no longer fails
-  its test."

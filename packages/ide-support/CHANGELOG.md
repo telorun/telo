@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.153.0 - 2027-01-02
+### Added
+* Breaking: a need is read as `needs.<name>`, not `resources.<name>`; the editor completes, hovers, colours and jumps to the definition of `needs`, and rename offers no need.
+* `telo-workspace.yaml` takes `hubs` and `registerOnPublish`, and control plane addresses are held to the same rule as hub addresses.
+
+  - Both `telo` ecosystem keys are checked (`WORKSPACE_INVALID_VALUE`) and offered by completion.
+  - Breaking: `deploy.controlPlane` and a stage's refuse a host ending in a dot, `%2f` or `%5c` in the path and an empty path segment.
+  - Breaking: the `normalizeControlPlane` export is gone; use `normalizeAddress` of `@telorun/service-address`.
+
 ## 0.152.0 - 2026-12-31
 ### Added
 * Completion and hover in the `condition:`, `groupBy:` and `message:` of a kind's rule list the names the rule binds, and completion offers the keys of an `x-telo-resource-rules` entry.

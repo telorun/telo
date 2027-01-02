@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2027-01-02
+### Added
+* A workspace key holding a list of strings can refuse single entries (`itemRefusal`), reported as `WORKSPACE_INVALID_VALUE` at the entry.
+
 ## 0.5.3 - 2026-12-29
 ### Fixed
 * The package README's link to the versioning and releases guide opens the guide.

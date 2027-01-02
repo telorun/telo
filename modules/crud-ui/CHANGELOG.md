@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0 - 2027-01-02
+### Added
+* `CrudUi.Admin` takes `delete`, offering a confirmed delete on each record.
+  - Breaking: no delete is offered unless written; add `delete: true` to keep it.
+
 ## 0.19.0 - 2026-12-29
 ### Added
 * Its screens and docs write page nodes as `ui` kinds (`Ui.Value`, `Ui.QueryView`, `Ui.NavigationPage`), so they need the `ui` release that declares them.

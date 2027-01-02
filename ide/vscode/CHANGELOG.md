@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0 - 2027-01-02
+### Added
+* Breaking: a need is read as `needs.<name>`, not `resources.<name>`; the editor completes, hovers, colours and jumps to the definition of `needs`, and rename offers no need.
+
 ## 0.18.0 - 2026-12-21
 ### Added
 * The extension shows a kind's role instead of its capability and completes the declarable roles at a declaration's `extends:`.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2027-01-02
+### Added
+* A root span's `context` carries the module's needs under `needs`, their sensitive fields masked, where it held them under `resources`.
+
 ## 0.7.0 - 2026-12-26
 ### Added
 * The README documents `Kernel.Reconciled`, the event a reload under `telo run --watch` emits with the resources it rebuilt and removed.

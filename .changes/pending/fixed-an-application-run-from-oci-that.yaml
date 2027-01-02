@@ -1,6 +1,0 @@
-units:
-  analyzer: Fixed
-  kernel: Fixed
-body: An application run from `oci://` that embeds a file starts every time, no longer
-  refused from its second start with `INCLUDE_FILE_NOT_FOUND` or
-  `MODULE_PATH_NOT_FOUND`.

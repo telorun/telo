@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.153.0 - 2027-01-02
+### Added
+* A `*` in an `x-telo-value-schema-from`, `x-telo-context-from` or `x-telo-context-ref-from` location now also ranges over the values of a map, not only the items of a list.
+  - A location of `x-telo-value-schema-from` may carry `when`, conditions under which it applies.
+  - A call refused for a missing member names the place that asks for it.
+* A manifest that cannot be read is refused as `ERR_MANIFEST_READ_FAILED`, and a contract whose validation nests past the engine as `ERR_SCHEMA_NESTING_EXCEEDED`.
+  - `telo run`, a child's `failure.code` and the test report show `ERR_MANIFEST_READ_FAILED` for a missing or unreadable entry; the Rust kernel's `ERR_MANIFEST_LOAD_FAILED` is gone.
+  - **Breaking:** such a contract was `ERR_INPUT_INVALID` or `ERR_OUTPUT_INVALID`; a `catches:` entry relying on that names `ERR_SCHEMA_NESTING_EXCEEDED` instead.
+* Breaking: a module reads its own needs as `needs.<name>`, not `resources.<name>`; rewrite those reads and run `telo upgrade` for imported modules that declare needs.
+  - An import's `variables:` and `secrets:` can now read `needs.<name>`.
+  - A need's dimension key is `needs.<need path>` in the needs report, `telo describe`, module manifest JSON and `telo check` labels.
+  - A binding or a `Telo.CelEnvironment` context entry named `needs` is now refused.
+* `telo-workspace.yaml` takes `hubs` and `registerOnPublish`, and control plane addresses are held to the same rule as hub addresses.
+
+  - Both `telo` ecosystem keys are checked (`WORKSPACE_INVALID_VALUE`) and offered by completion.
+  - Breaking: `deploy.controlPlane` and a stage's refuse a host ending in a dot, `%2f` or `%5c` in the path and an empty path segment.
+  - Breaking: the `normalizeControlPlane` export is gone; use `normalizeAddress` of `@telorun/service-address`.
+### Fixed
+* A library's `!if` / `!switch`, in an exported declaration or a template body, is now decided by what each import binds for its variables, secrets and needs.
+
+  - A need supplied by a literal (`needs: { db: { url: "sqlite://…" } }`) or a fulfilment of literals decides the choices reading it, which gave `BRANCH_UNDECIDABLE` where the kind was used.
+  - A computed variable, secret or need is `BRANCH_UNDECIDABLE` once, at the import, where a choice that is reached needs it; a choice another operand settles, or in a branch not taken, accepts it.
+  - Breaking: such a choice in a kind another kind's body creates was accepted silently and is now refused; bind a literal or `!cel "secrets.databaseUrl"` at the import.
+  - Testing whether an input is set (`secrets.token != null`) no longer gives `BRANCH_UNDECIDABLE` where the kind is used.
+  - Two imports of one library binding different literals, or expressions such as `!cel "!variables.banner"`, decide apart, a scoped import's included.
+  - A body choosing by `secrets.url.scheme` only where the secret is set no longer makes `telo check` fail without a diagnostic.
+  - A library finding in a branch no import's supplied need takes is no longer reported.
+* A long chain of named shapes, or of resources depending on each other, no longer ends `telo check` with `Maximum call stack size exceeded`.
+
+  - The Rust analyzer reports `DEPENDENCY_CYCLE`, `CEL_IN_NON_EVAL_FIELD` and `EVAL_MODE_BRANCH_CONFLICT` as Node does; it stays silent where a template body or a choice decides the finding.
+
+  - A kind whose shapes refer to each other through many steps is read in time proportional to its size.
+* A schema `if` or `x-telo-context-nullable-when` condition over a run-time value stays undecided unless the written part settles it, so no branch's defaults are filled by mistake.
+* An application run from `oci://` that embeds a file starts every time, no longer refused from its second start with `INCLUDE_FILE_NOT_FOUND` or `MODULE_PATH_NOT_FOUND`.
+* Secrets and span attributes count both beside a `$ref` and in the shape it names, and shapes whose `extends` form a cycle get one merged schema.
+
+  - `x-telo-sensitive` and `x-telo-span-attribute` count both beside a `$ref` and in the shape it names, also in a shape extending another, so such a secret is redacted.
+
+  - Shapes whose `extends` form a cycle get one merged schema, whichever is read first; two modules' shapes sharing a name are kept apart.
+
+  - A finding on a recursive schema whose shape differs by configuration is reported in the configurations where it holds.
+
+  - A missing `!include-text` file or `!module-path` is reported as missing even when its directory cannot be listed, and the message says why it could not.
+
+  - The Rust `telo check` accepts an `!include-text` in a declaration written inline in a `targets:` step.
+
 ## 0.152.0 - 2026-12-31
 ### Added
 * A kind's `x-telo-raises` may sit on an input, and an import supplying a resource input is held to what the library expects of it.
