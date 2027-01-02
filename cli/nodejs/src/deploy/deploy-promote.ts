@@ -60,7 +60,7 @@ export async function promote(session: DeploySession, operand: string, stageName
   }
 
   const destinationHost = await session.controlPlane(target.address);
-  const destinationProject = await session.project(target, { allowNone: false });
+  const destinationProject = await session.project(target);
   const destinationApp = await appAt(session, destinationHost, destinationProject!, app, options, prompts, signal);
   const located = await environmentAt(session, destinationHost, destinationProject!, destinationApp, stageName, options, prompts, signal);
   const version = await copyVersion(sourceHost, sourceProject, destinationHost, destinationProject!, deployment, signal);

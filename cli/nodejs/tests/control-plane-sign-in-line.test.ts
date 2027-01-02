@@ -7,8 +7,8 @@ describe("signInLine", () => {
     expect(line).toBe("Signed in to https://cp.example as a token (ci) (admin)");
   });
 
-  it("names a person by name", () => {
+  it("names a person by name, then their account's id", () => {
     const line = signInLine({ address: "https://cp.example", verified: true, role: null, principal: { type: "user", id: "u1", name: "alice" } });
-    expect(line).toBe("Signed in to https://cp.example as alice");
+    expect(line).toBe("Signed in to https://cp.example as alice, u1");
   });
 });

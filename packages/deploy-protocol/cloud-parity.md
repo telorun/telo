@@ -156,5 +156,6 @@ What a hosted platform does besides deploying has no request in the protocol and
 - hosting tiers, subscriptions and billing (`/tiers…`, `/catalog/tiers…`, `/subscriptions…`, `/provider`); a subscription is only named, as a placement
 - repositories (`/projects/{project}/repository…`, `/repository-authorizations…`, `/repository-providers…`)
 - publications and the registry (`/projects/{project}/modules…`, `/projects/{project}/publications…`, `/registry/…`)
-- members and accounts (`/projects/{project}/members…`, `/orgs…`, `/principal/accounts…`)
+- accounts and organisations (`/orgs…`, `/principal/accounts…`): the protocol has none
+- Cloud's member routes (`/projects/{project}/members…`): a project's members and invitations are the protocol's (feature `members`), with requests of their own
 - sessions of the browser and of the editor (`/session…`, `/runners…`)

@@ -70,6 +70,41 @@ An environment that answers a request a day need not hold its instances the rest
 
 The idle period, how many connections are held at once and how long the host's own edge waits are the host's, and each host documents them. Running the Telo control plane yourself is described in [Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md).
 
+## Members and invitations
+
+Where a control plane has accounts of its own, each project says who may do what in it. A **member** is an account with a role in one project: `viewer` reads it, `deployer` also deploys, creates and changes apps, and `admin` also manages stages, members, invitations, settings and deletion. Whoever creates a project is its admin.
+
+A limit to stages (`--allow-stage`) makes a member a viewer in every other stage and at most a `deployer` in the project as a whole; naming a protected stage admits them to it. A stage added later is in nobody's limit until an admin puts it there. `telo deploy projects list` prints your role in each project as a whole, and `telo deploy stages list` your role in each stage.
+
+An admin adds a person by sending them an invitation over whatever the team already uses:
+
+```sh
+telo deploy invitations create --role deployer --allow-stage staging --project shop
+```
+
+It prints a link, or the token alone where the control plane serves no page for it, once. It works once, for 7 days, and `telo deploy invitations list` and `revoke <id>` manage the ones still open. The person signs in with their account and accepts it, pasting the link or the token at the prompt:
+
+```console
+$ telo auth login https://telo.acme.example
+$ telo deploy invitations accept
+Invitation:
+Ana invites you to Shop as deployer in Staging. Accept? [y/N] y
+shop  prj_4Hn8Qw2Zx6Lc1Vb9Rt3YpK  Shop
+```
+
+The invitation names its own control plane, which is the only one it is sent to, wherever the link points. Given on standard input (`telo deploy invitations accept < invitation.txt`) it is accepted without a question. Accepting takes an account sign-in: a deploy token is nobody's account. Where one would still go before the account in later commands, `accept` says so — unset `TELO_DEPLOY_TOKEN`, or replace a kept token with `telo auth login <address>`.
+
+Once somebody has an account, an admin can also add them by its id, which `telo auth status` shows its owner, and change or remove them later:
+
+```sh
+telo deploy members list --project shop
+telo deploy members add acc_7Gm4Ps2Xd9Kv6Rz1Nb3TcW --role deployer --allow-stage staging --project shop
+telo deploy members update acc_7Gm4Ps2Xd9Kv6Rz1Nb3TcW --all-stages --project shop
+telo deploy members remove acc_7Gm4Ps2Xd9Kv6Rz1Nb3TcW --project shop
+```
+
+Any member may remove themselves. The last admin with no stage limit who is not blocked can be neither removed, demoted nor limited: make somebody else an admin first. Deploy tokens and trusts keep their own role and limits and are no members.
+
 ## Licensing for self-hosting
 
 You may self-host Telo to run your own commercial products and services. Offering Telo itself as a managed service needs a commercial licence; the terms are in [Licensing](../guides/licensing.md).

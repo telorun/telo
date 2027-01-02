@@ -1,9 +1,9 @@
 import { EventStreamDecoder } from "../event-stream.js";
 import { MEDIA_TYPES } from "../generated/codes.js";
-import type { Deployment, DeploymentEvent, Environment, NeedOffering, OpenNeedOffering, Stage, Variable } from "../generated/shapes.js";
+import type { CreatedInvitation, Deployment, DeploymentEvent, Environment, NeedOffering, OpenNeedOffering, Stage, TargetEnvironment, Variable } from "../generated/shapes.js";
 import { encodeBase64url } from "../base64url.js";
 import { decodeBase64url } from "../base64url.js";
-import { decodeToken } from "../tokens.js";
+import { decodeToken, encodeToken } from "../tokens.js";
 import { versionOfEtag } from "../preconditions.js";
 import type { RequestId } from "../requests.js";
 import { expect, Skipped } from "./client.js";
@@ -53,6 +53,13 @@ export async function featureChecks(context: CheckContext): Promise<void> {
   };
 
   await within("projects.create", {
+    unnamed: async () => {
+      const called = await client.call("createProject", { body: { name: "日本", ...(await projectPlacementChoice(client)) }, key: context.key() });
+      if (called.problem === null) {
+        await client.ok("deleteProject", { parameters: { project: called.body.id } });
+      }
+      expect(called.status === 422 && called.problem?.code === "validation_failed" && called.problem.errors?.some(({ pointer }) => pointer === "/body/slug") === true, `createProject answered ${called.status} ${called.problem?.code ?? ""} to a name that gives no slug and no slug, where 422 validation_failed at /body/slug was due`);
+    },
     created: async () => {
       const body = { name: `${context.unique} other`, ...(await projectPlacementChoice(client)) };
       const key = context.key();
@@ -144,6 +151,122 @@ export async function featureChecks(context: CheckContext): Promise<void> {
       expect(Array.isArray(stages) && stages.length === 2, "stage_required does not list the stages");
       await protect(stage.id, false);
       await client.ok("setDefaultStage", { parameters: project(), body: { stageId: stage.id }, ifMatch: await projectVersion() });
+    },
+  });
+
+  /** The scratch stage as it is now, which a move is sent against. */
+  const stageNow = async (): Promise<Stage> => {
+    const { stage } = scratch();
+    const { items } = (await client.ok("listStages", { parameters: project() })) as { items: Stage[] };
+    const found = items.find(({ id }) => id === stage.id);
+    expect(found, "the stage is not among the project's");
+    return found;
+  };
+  const targetOf = (placement: Stage["placement"]): string => {
+    if (placement.kind !== "target") throw new Skipped("the stage is on no target");
+    return (placement as { targetId: string }).targetId;
+  };
+  const moveStageTo = async (stageId: string, targetId: string): Promise<Stage> => {
+    const { items } = (await client.ok("listStages", { parameters: project() })) as { items: Stage[] };
+    const found = items.find(({ id }) => id === stageId);
+    expect(found, "the stage is not among the project's");
+    return client.ok("moveStage", { parameters: { stage: stageId }, body: { placement: { kind: "target", targetId } }, ifMatch: found.version });
+  };
+  const moveTo = async (targetId: string): Promise<Stage> => moveStageTo(scratch().stage.id, targetId);
+  /** The stage's environments once nothing of its move goes on by itself, none of it blocked. */
+  const arrived = async (stageId: string): Promise<TargetEnvironment[]> => {
+    const until = Date.now() + (context.options.deploymentTimeoutMs ?? 600_000);
+    for (;;) {
+      const items: TargetEnvironment[] = await client.all("listStageEnvironments", { parameters: { stage: stageId } });
+      const going = items.filter(({ move }) => move?.status === "waiting" || move?.status === "moving");
+      if (going.length === 0) {
+        const blocked = items.find(({ move }) => move?.status === "blocked");
+        expect(!blocked, `${blocked?.app.slug} could not be moved: ${blocked?.move?.error?.code ?? ""} ${blocked?.move?.error?.message ?? ""}`);
+        return items;
+      }
+      expect(Date.now() < until, `the move of the stage is still going on for ${going.map(({ app }) => app.slug).join(", ")}`);
+      await new Promise((resolve) => setTimeout(resolve, context.options.pollMs ?? 1000));
+    }
+  };
+
+  await within("stages.move", {
+    gathered: async () => {
+      const stage = await stageNow();
+      const targetId = targetOf(stage.placement);
+      const moved = await moveTo(targetId);
+      expect(moved.id === stage.id && targetOf(moved.placement) === targetId, "moveStage to the stage's own target answered another stage or placement");
+      const items: TargetEnvironment[] = await client.all("listStageEnvironments", { parameters: { stage: stage.id } });
+      expect(items.some(({ environment: one }) => one.id === context.need().environment.id), "the stage's list does not hold its app's environment");
+      expect(items.every((item) => item.stage.id === stage.id && item.environment.stageId === stage.id), "the stage's list holds an environment of another stage");
+      expect(items.every(({ move }) => move === null), "a move to the stage's own target moved an app that was on it");
+    },
+    refused: async () => {
+      const { id, version, placement } = await stageNow();
+      const parameters = { stage: id };
+      const body = { placement: { kind: "target", targetId: targetOf(placement) } };
+      await client.refused("moveStage", "precondition_required", { parameters, body });
+      await client.refused("moveStage", "version_mismatch", { parameters, body, ifMatch: version + 1000 });
+      await client.refused("moveStage", "placement_required", { parameters, body: { placement: { kind: "target", targetId: NO_ID } }, ifMatch: version });
+      await client.refused("moveStage", "validation_failed", { parameters, body: { placement: { ...body.placement, namespace: "conformance" } }, ifMatch: version });
+    },
+    moved: async () => {
+      const stage = await stageNow();
+      const from = targetOf(stage.placement);
+      const options: { placement: Stage["placement"] }[] = await client.all("listPlacements", { parameters: project() });
+      const other = options.flatMap(({ placement }) => (placement.kind === "target" ? [targetOf(placement)] : [])).find((targetId) => targetId !== from);
+      if (other === undefined) throw new Skipped("the host offers one target");
+      const deployed = await running();
+      for (const targetId of [other, from]) {
+        expect(targetOf((await moveTo(targetId)).placement) === targetId, "the stage's placement did not change at once");
+        const item = (await arrived(stage.id)).find(({ environment: one }) => one.id === deployed.id);
+        expect(item?.move?.status === "moved" && item.move.deployment?.trigger === "move", "the running app was not moved by a deployment with trigger move");
+        expect(targetOf(item.environment.placement) === targetId, "the moved app is not on the stage's target");
+        const { id, version } = await stageNow();
+        const back = targetId === other ? from : other;
+        const refused = await client.refused("updateStage", "stage_in_use", { parameters: { stage: id }, body: { placement: { kind: "target", targetId: back } }, ifMatch: version });
+        expect(refused.status === 409, `stage_in_use was answered ${refused.status}`);
+      }
+    },
+    in_use: async () => {
+      const { project: { id }, app } = scratch();
+      if (!context.options.version) throw new Skipped("no version was named to deploy");
+      const options: { placement: Stage["placement"] }[] = await client.all("listPlacements", { parameters: project() });
+      const [first, second] = [...new Set(options.flatMap(({ placement }) => (placement.kind === "target" ? [targetOf(placement)] : [])))];
+      if (first === undefined || second === undefined) throw new Skipped("the host offers one target");
+      const on = (targetId: string): object => ({ placement: { kind: "target", targetId } });
+      const made: Stage = await client.ok("createStage", { parameters: { project: id }, body: { name: "In use", ...on(first) }, key: context.key() });
+      const parameters = { stage: made.id };
+      let deployedIn: string | null = null;
+      try {
+        const { environment: one } = await client.ok("lookup", { query: { project: id, stage: made.id, app: app.id } });
+        expect(one, "a new stage has no environment of the project's app");
+        deployedIn = one.id;
+        const target = { environment: one.id };
+        await context.deploy(one);
+        const change = async (targetId: string) => {
+          const { items } = (await client.ok("listStages", { parameters: { project: id } })) as { items: Stage[] };
+          return client.call("updateStage", { parameters, body: on(targetId), ifMatch: items.find((stage) => stage.id === made.id)!.version });
+        };
+        const inUse = async (targetId: string, when: string): Promise<void> => {
+          const { status, problem } = await change(targetId);
+          expect(status === 409 && problem?.code === "stage_in_use", `updateStage answered ${status} ${problem?.code ?? ""} ${when}, where 409 stage_in_use was due`);
+        };
+        await inUse(second, "while an app is deployed in the stage");
+        await client.ok("deleteEnvironment", { parameters: target });
+        const changed = await change(second);
+        expect(changed.status === 200 && targetOf(changed.body.placement) === second, `updateStage answered ${changed.status} ${changed.problem?.code ?? ""} once the deployed environment was deleted, where 200 with the new placement was due`);
+        if (!client.serves("restore")) return;
+        const restored: Environment = await client.ok("restoreEnvironment", { parameters: target });
+        expect(targetOf(restored.placement) === first, "a restored environment is not on the target it was deleted on");
+        await inUse(first, "once the deployed environment was restored");
+        await moveStageTo(made.id, second);
+        const item = (await arrived(made.id)).find(({ environment: gathered }) => gathered.id === one.id);
+        expect(item?.move?.status === "moved" && targetOf(item.environment.placement) === second, "moveStage to the stage's own target did not gather the restored environment");
+      } finally {
+        // A stage goes once none of its environments that is not deleted has a deployment.
+        if (deployedIn !== null) await client.call("deleteEnvironment", { parameters: { environment: deployedIn } });
+        await client.ok("deleteStage", { parameters });
+      }
     },
   });
 
@@ -551,7 +674,52 @@ export async function featureChecks(context: CheckContext): Promise<void> {
     },
   });
 
+  /** A stage id nothing has. */
+  const noStage = "stg_0000000000000000000000";
+  /** A project id nothing has. */
+  const noProject = "prj_0000000000000000000000";
+  /** Holds a creation whose limit names what nothing has to its refusal at the pointer, removing what a host made of it. */
+  const unknownLimit = async (create: RequestId, pointer: string, sent: Parameters<typeof client.call>[1], remove: (made: any) => Promise<unknown>): Promise<void> => {
+    const called = await client.call(create, sent);
+    if (called.problem === null) await remove(called.body);
+    expect(
+      called.status === 422 && called.problem?.code === "validation_failed" && called.problem.errors?.some((error) => error.pointer === pointer) === true,
+      `${create} answered ${called.status} ${called.problem?.code ?? ""} to a ${pointer.startsWith("/body/stages") ? "stage" : "project"} id nothing has, where 422 validation_failed at ${pointer} was due`,
+    );
+  };
+  const revoke = ({ record }: { record: { id: string } }): Promise<unknown> => client.ok("revokeToken", { parameters: { token: record.id } });
+  const removeTrust = ({ id }: { id: string }): Promise<unknown> => client.ok("deleteTrust", { parameters: { trust: id } });
+
   await within("tokens", {
+    unknown_stage: async () => {
+      const body = { name: context.unique, role: "deployer", projects: [context.need().project.id], stages: [noStage] };
+      await unknownLimit("createToken", "/body/stages/0", { body }, revoke);
+    },
+    unknown_project: async () => {
+      await unknownLimit("createToken", "/body/projects/0", { body: { name: context.unique, role: "deployer", projects: [noProject] } }, revoke);
+    },
+    host: async () => {
+      const { project: { id } } = context.need();
+      const made = await client.ok("createToken", { body: { name: context.unique, role: "admin", projects: [id] } });
+      const { token } = made;
+      /** The refusal of what only the host's admin may do names no role, and says who may. */
+      const hostOnly = (request: RequestId, { requiredRole, detail }: Readonly<Record<string, unknown>>): void => {
+        expect(requiredRole === null && typeof detail === "string" && detail !== "", `${request} names a role, or does not say who may`);
+      };
+      const refused = async (request: RequestId): Promise<void> => hostOnly(request, await client.refused(request, "insufficient_role", { token }));
+      try {
+        await refused("listTokens");
+        if (client.serves("projects.create")) {
+          const called = await client.call("createProject", { body: { name: `${context.unique} refused` }, key: context.key(), token });
+          if (called.problem === null) await client.ok("deleteProject", { parameters: { project: called.body.id } });
+          expect(called.problem?.code === "insufficient_role", `createProject answered ${called.status} ${called.problem?.code ?? ""} where insufficient_role was due`);
+          hostOnly("createProject", called.problem);
+          await refused("listProjectPlacements");
+        }
+      } finally {
+        await revoke(made);
+      }
+    },
     limited: async () => {
       const { project: { id, slug }, environment: one } = context.need();
       const made = await client.ok("createToken", { body: { name: context.unique, role: "viewer", projects: [id] } });
@@ -568,6 +736,26 @@ export async function featureChecks(context: CheckContext): Promise<void> {
       expect(!JSON.stringify(listed).includes(decodeToken(token).secret) && listed.some((entry) => (entry as { id: string }).id === made.record.id), "the list does not hold the token without its secret");
       await client.ok("revokeToken", { parameters: { token: made.record.id } });
       await client.refused("getAccess", "unauthorized", { token });
+    },
+    other_project: async () => {
+      const { stage } = scratch();
+      const made = await client.ok("createProject", { body: { name: `${context.unique} apart`, ...(await projectPlacementChoice(client)) }, key: context.key() });
+      try {
+        const limited = await client.ok("createToken", { body: { name: context.unique, role: "deployer", stages: [stage.id] } });
+        const { token } = limited;
+        try {
+          const role = (await client.ok("lookup", { token, query: { project: made.id } })).project?.role;
+          expect(role === "viewer", `a credential limited to a stage of one project is ${String(role)} in another, where viewer was due`);
+          const body = { name: "Apart", slug: "apart", source: { type: "workspace", path: "apps/apart", name: "Apart" }, acceptSource: true };
+          const called = await client.call("createApp", { token, parameters: { project: made.id }, body, key: context.key() });
+          if (called.problem === null) await client.ok("deleteApp", { parameters: { app: called.body.id }, query: client.serves("purge") ? { purge: true } : {} });
+          expect(called.problem?.code === "insufficient_role", `createApp answered ${called.status} ${called.problem?.code ?? ""} in another project than the credential's stage is of, where insufficient_role was due`);
+        } finally {
+          await revoke(limited);
+        }
+      } finally {
+        await client.ok("deleteProject", { parameters: { project: made.id } });
+      }
     },
     stage: async () => {
       const { project: { id }, stage, environment: one } = context.need();
@@ -591,7 +779,87 @@ export async function featureChecks(context: CheckContext): Promise<void> {
     },
   });
 
+  /** An invitation made for a check, revoked after it. */
+  const invited = async <Result>(body: (made: CreatedInvitation) => Promise<Result>): Promise<Result> => {
+    const made: CreatedInvitation = await client.ok("createInvitation", { parameters: project(), body: { role: "viewer" } });
+    try {
+      return await body(made);
+    } finally {
+      await client.call("revokeInvitation", { parameters: { invitation: made.record.id } });
+    }
+  };
+  const members: Record<string, () => Promise<void>> = {
+    invitations: async () => {
+      await invited(async ({ token, url, record }) => {
+        const { kind, address, secret } = decodeToken(token);
+        expect(kind === "project-invitation" && address === client.address, "the token is not a project invitation of this address");
+        expect(url === null || url.endsWith(`#invitation=${token}`), "the url does not hold the token as its fragment");
+        const listed: { id: string }[] = await client.all("listInvitations", { parameters: project() });
+        expect(listed.some(({ id }) => id === record.id) && !JSON.stringify(listed).includes(secret), "the list does not hold the invitation without its token");
+        await client.ok("revokeInvitation", { parameters: { invitation: record.id } });
+        expect(!(await client.all("listInvitations", { parameters: project() })).some(({ id }) => id === record.id), "a revoked invitation is listed");
+        await client.refused("revokeInvitation", "not_found", { parameters: { invitation: record.id } });
+      });
+    },
+    account_required: async () => {
+      await invited(async ({ token }) => {
+        const invented = encodeToken({ kind: "project-invitation", address: client.address, secret: encodeBase64url(crypto.getRandomValues(new Uint8Array(32))) });
+        for (const one of [token, invented]) {
+          await client.refused("readInvitation", "account_required", { body: { token: one } });
+          await client.refused("acceptInvitation", "account_required", { body: { token: one }, key: context.key() });
+        }
+      });
+    },
+    none_made: async () => {
+      scratch();
+      expect((await client.all("listMembers", { parameters: project() })).length === 0, "a project a deploy token made has a member");
+    },
+    unknown_account: async () => {
+      const accountId = "acc_0000000000000000000000";
+      const parameters = { ...project(), account: accountId };
+      await client.refused("addMember", "not_found", { parameters: project(), body: { accountId, role: "viewer" }, key: context.key() });
+      await client.refused("updateMember", "not_found", { parameters, body: { role: "viewer" } });
+      await client.refused("removeMember", "not_found", { parameters });
+    },
+    unknown_stage: async () => {
+      await unknownLimit("createInvitation", "/body/stages/0", { parameters: project(), body: { role: "viewer", stages: [noStage] } }, ({ record }) => client.ok("revokeInvitation", { parameters: { invitation: record.id } }));
+    },
+    limited: async () => {
+      if (!client.serves("tokens")) throw new Skipped("the host makes no deploy tokens");
+      const { project: { id }, stage } = context.need();
+      const made = await client.ok("createToken", { body: { name: context.unique, role: "deployer", projects: [id], stages: [stage.id] } });
+      const { token } = made;
+      try {
+        const { items } = (await client.ok("listStages", { token, parameters: { project: id } })) as { items: Stage[] };
+        expect(items.every((one) => one.role === (one.id === stage.id ? "deployer" : "viewer")), "a stage does not say the role of a credential limited to one");
+        expect((await client.ok("lookup", { token, query: { project: id } })).project?.role === "deployer", "a credential limited to stages is not `deployer` in the project as a whole");
+        if (client.serves("apps.create") && context.need().scratch) {
+          const app = await client.ok("createApp", { token, parameters: { project: id }, body: { name: "Limited", slug: "limited", source: { type: "workspace", path: "apps/limited", name: "Limited" }, acceptSource: true }, key: context.key() });
+          await client.ok("deleteApp", { parameters: { app: app.id }, query: client.serves("purge") ? { purge: true } : {} });
+        }
+        if (client.serves("stages.create") && context.need().scratch) {
+          const { requiredRole } = await client.refused("createStage", "insufficient_role", { token, parameters: { project: id }, body: { name: "Refused" }, key: context.key() });
+          expect(requiredRole === "admin", `createStage was refused naming the role ${String(requiredRole)}`);
+        }
+      } finally {
+        await client.ok("revokeToken", { parameters: { token: made.record.id } });
+      }
+    },
+  };
+  if (client.serves("members")) await within("members", members);
+  else for (const name of Object.keys(members)) await context.check(`members.${name}`, "members", async () => {
+    throw new Skipped("the host does not advertise members");
+  });
+
   await within("trusts", {
+    unknown_stage: async () => {
+      const body = { type: "github", name: context.unique, repository: "acme/shop", role: "deployer", projects: [context.need().project.id], stages: [noStage] };
+      await unknownLimit("createTrust", "/body/stages/0", { body, key: context.key() }, removeTrust);
+    },
+    unknown_project: async () => {
+      const body = { type: "github", name: context.unique, repository: "acme/shop", role: "deployer", projects: [noProject] };
+      await unknownLimit("createTrust", "/body/projects/0", { body, key: context.key() }, removeTrust);
+    },
     added: async () => {
       const body = { type: "github", name: context.unique, repository: "acme/shop", ref: "refs/heads/main", role: "deployer", projects: [context.need().project.id] };
       const made = await client.ok("createTrust", { body, key: context.key() });

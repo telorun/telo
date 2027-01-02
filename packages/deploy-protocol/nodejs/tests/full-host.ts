@@ -5,7 +5,9 @@ import { FEATURES, MEDIA_TYPES } from "../src/generated/codes.js";
 import { problem } from "../src/problems.js";
 import type { RequestId } from "../src/requests.js";
 import type { TargetCapability, TargetSession } from "../src/generated/shapes.js";
-import { pageOf, Refusal, TenRequestHost, type Answer, type HandledRequest, type Handler, type HostDescription } from "../src/fixture-host/index.js";
+import { pageOf, Refusal, TenRequestHost, type Answer, type Caller, type HandledRequest, type Handler, type HostDescription } from "../src/fixture-host/index.js";
+import { fullHostBaseDomains } from "./full-host-base-domains.js";
+import { accountAuthorization, checkLimit, fullHostMembers, type AccountsWorld } from "./full-host-members.js";
 
 /** A public need of what an environment runs, as `declare` names it. */
 export interface DeclaredAddress {
@@ -34,7 +36,7 @@ export interface ProvisionerAnswer {
 }
 
 /** What a test says of an environment the host runs nothing for, and the DNS it would find. */
-export interface FullHostWorld {
+export interface FullHostWorld extends AccountsWorld {
   /** The public and durable directory needs of what the environment runs, replacing what was said before. */
   declare(environmentId: string, runs: { readonly addresses?: readonly DeclaredAddress[]; readonly volumes?: readonly DeclaredVolume[] }): void;
   /** A domain whose proof record the host's DNS checks find. */
@@ -43,6 +45,10 @@ export interface FullHostWorld {
   provision(environmentId: string, answer: ProvisionerAnswer): void;
   /** The editor sessions placed on a target, and whether it takes them, replacing what was said before. */
   sessions(targetId: string, placed: readonly TargetSession[], capability?: TargetCapability): void;
+  /** What a target's agent reports its wildcard records point at. */
+  routes(targetId: string, routingAddresses: readonly string[]): void;
+  /** Whether a target has room for what a move or a drain brings it of an environment; true until said otherwise. */
+  room(environmentId: string, room: boolean): void;
 }
 
 const worlds = new WeakMap<TenRequestHost, FullHostWorld>();
@@ -60,14 +66,34 @@ export type FullHostHandlers = Partial<Record<RequestId, Handler>>;
 export interface FullHostOptions {
   readonly scaleToZero?: "required" | "optional";
   readonly handlers?: (own: FullHostHandlers) => FullHostHandlers;
+  /** The host's clock. */
+  readonly now?: () => Date;
+  /** Whether the host serves a page that takes an invitation's link; true unless a test says otherwise. */
+  readonly invitationPage?: boolean;
+  /** Whether the two offered placements are targets the host lists, so that one can be drained; a test that makes targets of their names leaves it out. */
+  readonly listedPlacements?: boolean;
+  /** The targets offered as placements, by name; `eu-1` and `eu-2` unless a test says otherwise. */
+  readonly placements?: readonly string[];
+  /** Whether the host chooses a placement where several are offered and no default is set; true unless a test says otherwise. */
+  readonly choosesPlacement?: boolean;
+  /** The most items the host puts on a page, whatever the request asks for. */
+  readonly maxPageSize?: number;
+  /** Whether `getAccess` sends `canCreateProjects`; true unless a test says otherwise. */
+  readonly tellsProjectCreation?: boolean;
+  /** How a credential is obtained, in place of the host's own list: another issuer, fewer clients. */
+  readonly authorization?: HostDescription["authorization"];
 }
 
 /** Every feature in memory, so that every check of the runner runs against something. */
 export function fullHost(address: string, features: readonly string[] = Object.keys(FEATURES), options: FullHostOptions = {}): TenRequestHost {
-  return new TenRequestHost({ address, stages: ["production", "staging"] }, (host) => extension(host, features, features.includes("scale.toZero") ? (options.scaleToZero ?? "optional") : "unavailable", options.handlers));
+  return new TenRequestHost({ address, stages: ["production", "staging"], now: options.now }, (host) => extension(host, features, options));
 }
 
-function extension(host: TenRequestHost, features: readonly string[], cap: "required" | "optional" | "unavailable", replace: FullHostOptions["handlers"]): Partial<HostDescription> {
+function extension(host: TenRequestHost, features: readonly string[], options: FullHostOptions): Partial<HostDescription> {
+  const cap: "required" | "optional" | "unavailable" = features.includes("scale.toZero") ? (options.scaleToZero ?? "optional") : "unavailable";
+  const replace = options.handlers;
+  const people = fullHostMembers(host, { invitationPage: options.invitationPage ?? true });
+  const accounted = features.includes("members");
   const at = (): string => host.at();
   const variables = new Map<string, { revision: number; saved: Map<string, any> }>();
   const recorded = new Map<string, Map<string, any>>();
@@ -82,7 +108,16 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
   const proven = new Set<string>();
   const placed = new Map<string, readonly TargetSession[]>();
   let defaultPlacement: any = null;
-  const placement = { kind: "target", targetId: host.newId("target"), namespace: null, name: "eu-1", provider: null };
+  const offeredTargets = (options.placements ?? ["eu-1", "eu-2"]).map((name, index) => ({
+    kind: "target", targetId: host.newId("target"), namespace: null as string | null, name, provider: null, ...(accounted ? { isolated: index === 0 } : {}),
+  }));
+  const placement = offeredTargets[0]!;
+  /** The environments a target has no room for. */
+  const full = new Set<string>();
+  /** What each stage's last move moved: the deployment moving an environment, null for one that ran nothing. */
+  const moves = new Map<string, Map<string, string | null>>();
+  /** Per drained target: who drained it, and the deployment moving each environment, null for one that ran nothing. */
+  const drains = new Map<string, { caller: Caller; moves: Map<string, string | null> }>();
   const option = { placement, limits: { instances: { min: 1, max: 5 }, cpuMillicores: { min: 1, max: 1 }, memoryMiB: { min: 1, max: 1 }, scaleToZero: cap }, defaults: { replicas: 1, cpuMillicores: 1, memoryMiB: 1 }, storage: { offerings: [], sizeGib: null, totalGib: null }, allowedNamespaces: [], isDefault: true };
   /** The setting each environment stored; `Environment.scaleToZero` serves the one in force under the cap. */
   const stored = new Map<string, boolean>();
@@ -109,9 +144,13 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     offered();
     return made;
   };
-  const page = ({ query }: HandledRequest, items: readonly unknown[], more: object = {}): Answer => ({ status: 200, body: { ...pageOf(items, query), ...more } });
+  const page = ({ query }: HandledRequest, items: readonly unknown[], more: object = {}): Answer => {
+    const asked = new URLSearchParams(query);
+    if (options.maxPageSize !== undefined) asked.set("limit", String(Math.min(Number(asked.get("limit") ?? 50), options.maxPageSize)));
+    return { status: 200, body: { ...pageOf(items, asked), ...more } };
+  };
   const env = ({ parameters }: HandledRequest) => host.named(host.environments, parameters.environment);
-  const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const free = (siblings: Iterable<{ id: string; slug: string }>, slug: string, id?: string): void => {
     for (const other of siblings) if (other.slug === slug && other.id !== id) throw new Refusal("slug_taken");
   };
@@ -129,15 +168,37 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     if (blocking.length > 0) throw new Refusal("environment_exists", undefined, { extensions: { environmentIds: blocking.map(({ id }) => id) } });
     for (const environment of going) host.environments.delete(environment.id);
   };
-  const created = (resource: any): Answer => ({ status: 201, body: { ...resource }, version: resource.version, again: () => ({ ...resource }) });
-  const deployed = (deployment: any): Answer => ({ status: 202, body: { ...deployment }, again: () => ({ ...deployment }) });
+  /** A repeat answers the resource as it is, and `not_found` once it is gone. */
+  const created = (held: Map<string, any>, resource: any): Answer => ({ status: 201, body: { ...resource }, version: resource.version, again: () => ({ ...host.named(held, resource.id) }) });
+  const deployed = (deployment: any): Answer => ({
+    status: 202, body: { ...deployment },
+    again: () => (host.named(host.environments, deployment.environmentId), { ...host.named(host.deployments, deployment.id) }),
+  });
   const valuesOf = (id: string) => {
     if (!variables.has(id)) variables.set(id, { revision: 0, saved: new Map() });
     return variables.get(id)!;
   };
+  /** A drained target is no placement. */
+  const usable = (): (typeof placement)[] => offeredTargets.filter(({ targetId }) => !collections.targets.get(targetId)?.drain);
+  const offeredPlacements = (): object[] => usable().map((one) => (one === placement ? option : { ...option, placement: one, isDefault: false }));
+  const withNamespace = (on: any, choice: any): any => (choice?.namespace === undefined ? on : { ...on, namespace: choice.namespace });
+  /** Where no placement is named: the default, else the only one, else the first where the host chooses. */
+  const chosen = (): (typeof placement) | undefined => {
+    const open = usable();
+    const preferred = open.find(({ targetId }) => targetId === defaultPlacement?.placement.targetId);
+    return preferred ?? (open.length === 1 || (options.choosesPlacement ?? true) ? open[0] : undefined);
+  };
   const place = (choice: any): any => {
-    if (choice === undefined || choice.targetId === placement.targetId) return placement;
-    throw new Refusal("placement_required");
+    const found = choice === undefined ? chosen() : usable().find(({ targetId }) => targetId === choice.targetId);
+    if (!found) throw new Refusal("placement_required", choice === undefined && usable().length > 1 ? "Several targets can run it and none is the default." : undefined);
+    return withNamespace(found, choice);
+  };
+  /** A stage's own target is the one its environments are made on, which need not be one offered. */
+  const placeFor = (stage: any, choice: any): any => (choice.targetId === stage.placement.targetId ? withNamespace(stage.placement, choice) : place(choice));
+  const environmentsIn = (stageId: string): any[] => [...host.environments.values()].filter((environment) => environment.stageId === stageId && environment.deletedAt === null).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const short = (id: string | null) => {
+    const one = id === null ? null : host.deployments.get(id)!;
+    return one && { id: one.id, trigger: one.trigger, status: one.status, version: one.version, runtime: one.runtime, provenance: one.provenance, errorCode: one.error?.code ?? null, createdAt: one.createdAt, finishedAt: one.finishedAt };
   };
   const mismatch = (project: string, body: any, self?: string): void => {
     if (body.acceptSource) return;
@@ -156,10 +217,91 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
   const deploy = host.deploy.bind(host);
   host.deploy = (environment, caller, part) => {
     const deployment = deploy(environment, caller, part);
-    const from = ["rollback", "restart"].includes(part.trigger as string) ? recorded.get(part.sourceDeploymentId!) : valuesOf(environment.id).saved;
+    const from = ["rollback", "restart", "move", "drain"].includes(part.trigger as string) ? recorded.get(part.sourceDeploymentId!) : valuesOf(environment.id).saved;
     recorded.set(deployment.id, new Map(from));
     if (from !== recorded.get(part.sourceDeploymentId!)) environment.configurationChanged = null;
     return deployment;
+  };
+  /** The target something is placed on; none on a subscription. */
+  const targetOn = (held: { readonly placement: any }): string | undefined => held.placement.targetId;
+  /** The deployment of an id while it is going on. */
+  const unfinished = (id: string | null | undefined) => {
+    const deployment = id ? host.deployments.get(id) : undefined;
+    return deployment?.finishedAt === null ? deployment : undefined;
+  };
+  const cancel = (deployment: object): void => void Object.assign(deployment, { status: "canceled", finishedAt: at() });
+  /** Moves an environment: by a deployment of what it runs, or at once, answering null, where it runs nothing. */
+  const send = (environment: any, destination: any, caller: Caller, trigger: "move" | "drain"): string | null => {
+    // Its addresses stay under the domain they were given under here.
+    domains.domainOf(environment.id);
+    if (environment.currentDeploymentId === null || environment.suspended || environment.deletedAt !== null) {
+      environment.placement = destination;
+      return null;
+    }
+    const { version, runtime, id } = current(environment);
+    return host.deploy(environment, caller, { trigger, version, runtime, sourceDeploymentId: id, placement: destination }).id;
+  };
+  /** What a stage's move has not finished goes where the stage now points. */
+  const redirect = (stageId: string, destination: any, caller: Caller): void => {
+    const last = moves.get(stageId);
+    for (const [environmentId, id] of last ?? []) {
+      const deployment = id === null ? undefined : host.deployments.get(id);
+      const environment = host.environments.get(environmentId);
+      if (!deployment || deployment.status === "healthy" || !environment || environment.deletedAt !== null) continue;
+      if (deployment.finishedAt === null) cancel(deployment);
+      if (targetOn(environment) === destination.targetId) last!.delete(environmentId);
+      else last!.set(environmentId, send(environment, destination, caller, "move"));
+    }
+  };
+  const boundTo = (targetId: string): any[] => [...host.environments.values()].filter((environment) => targetOn(environment) === targetId);
+  const stageMoving = (environment: any) => unfinished(moves.get(environment.stageId)?.get(environment.id));
+  const placementAt = (targetId: string): any =>
+    offeredTargets.find((one) => one.targetId === targetId) ?? { kind: "target", targetId, namespace: null, name: collections.targets.get(targetId).name, provider: null, ...(accounted ? { isolated: false } : {}) };
+  /** A drain takes what is bound to its target and no stage's move is moving; `retry` takes what it left blocked too. */
+  const advance = (target: any, retry = false): void => {
+    const drain = drains.get(target.id);
+    if (!drain) return;
+    const destination = placementAt(target.drain.toTargetId);
+    for (const environment of boundTo(target.id)) {
+      const mine = drain.moves.get(environment.id);
+      if (stageMoving(environment) || unfinished(mine) || (mine !== undefined && !retry)) continue;
+      drain.moves.set(environment.id, send(environment, destination, drain.caller, "drain"));
+    }
+    const left = boundTo(target.id);
+    if (left.length === 0) domains.handOver(target, collections.targets.get(target.drain.toTargetId));
+    const moving = left.filter((environment) => stageMoving(environment) || unfinished(drain.moves.get(environment.id))).length;
+    Object.assign(target.drain, { remaining: left.length, moving, blocked: left.length - moving });
+  };
+  /** A target as it is read, counting what it forwards. */
+  const counted = (target: any): any => Object.assign(target, { forwarding: domains.forwards(target).length });
+  /** Each read of a drain is a step of what is moving off its target. */
+  const followed = (target: any): any => {
+    const drain = drains.get(target.id);
+    if (!drain) return target;
+    for (const environment of boundTo(target.id)) {
+      const deployment = stageMoving(environment) ?? unfinished(drain.moves.get(environment.id));
+      if (deployment) host.step(deployment);
+    }
+    advance(target);
+    return counted(target);
+  };
+  const moveOf = (id: string | null | undefined) => {
+    if (id === undefined) return null;
+    const deployment = id === null ? null : host.deployments.get(id)!;
+    const status = !deployment || deployment.status === "healthy" ? "moved" : deployment.finishedAt === null ? "moving" : "blocked";
+    return { status, deployment: short(id), error: deployment?.error ?? null };
+  };
+  const targetEnvironment = (environment: any, id: string | null | undefined) => ({ environment, project: host.projects.get(environment.projectId), app: host.apps.get(environment.appId), stage: host.stages.get(environment.stageId), move: moveOf(id) });
+  // A moved environment runs at the destination once the deployment moving it is healthy.
+  const step = host.step.bind(host);
+  host.step = (deployment) => {
+    const moving = (deployment.trigger === "move" || deployment.trigger === "drain") && deployment.finishedAt === null;
+    if (moving && full.has(deployment.environmentId)) {
+      const error = { code: "capacity_exceeded", message: "There is no room for this where the environment runs.", detail: "512 MiB asked, 128 MiB free", diagnostics: [] };
+      return void Object.assign(deployment, { status: "failed", finishedAt: at(), error });
+    }
+    step(deployment);
+    if ((deployment.trigger === "move" || deployment.trigger === "drain") && deployment.status === "healthy") host.environments.get(deployment.environmentId)!.placement = deployment.placement!;
   };
   const versionOf = host.versionOf.bind(host);
   host.versionOf = (choice, app) => {
@@ -188,13 +330,22 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
   };
   const enrolled = (): string => encodeToken({ kind: "enrollment", address: host.address, secret: encodeBase64url(crypto.getRandomValues(new Uint8Array(32))) });
   const principal = { type: "token", id: "fixture", name: null };
+  const addTarget = (name: string, id = host.newId("target")): object & { id: string } => {
+    const unavailable = (code: string, message: string) => ({ status: "unavailable", code, message });
+    const capabilities = { sessions: unavailable("sessions_unavailable", "no base domain"), desktopHost: unavailable("desktop_host_unavailable", "Only This computer runs desktop apps.") };
+    const made: any = { id, name, driver: null, isolated: null, settings: {}, facts: {}, credentialsSetAt: null, grants: [], update: "automatic", agent: null, status: "unverified", checkedAt: null, checks: null, capabilities, platform: null, allowedProjectIds: null, allowedNamespaces: null, baseDomains: [], defaultBaseDomain: null, routingAddresses: null, storageOfferings: [], capacity: null, version: 1, createdAt: at(), updatedAt: at(), deletedAt: null, drain: null, forwarding: 0, sessions: { max: 0, running: 0 } };
+    collections.targets.set(id, made);
+    return made;
+  };
+  if (options.listedPlacements) for (const { name, targetId } of offeredTargets) addTarget(name, targetId);
   const collection = (name: keyof typeof collections, parameter: string, request: HandledRequest): any => host.named(collections[name], request.parameters[parameter]);
 
   const durable = new Map<string, Map<string, DeclaredVolume>>();
   const defaultAddress = (environment: any, address: any): string => {
     const label = `${host.apps.get(environment.appId)!.slug}-${host.stages.get(environment.stageId)!.slug}`;
     const name = address.primary ? label : `${label}--${address.need.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-    return address.type === "Telo.PublicHostPattern" ? `https://*.${name}.apps.example.test` : `https://${name}.apps.example.test`;
+    const base = domains.domainOf(environment.id) ?? "apps.example.test";
+    return address.type === "Telo.PublicHostPattern" ? `https://*.${name}.${base}` : `https://${name}.${base}`;
   };
   const wantedOf = (environment: any, address: any): string => (address.domain === null ? defaultAddress(environment, address) : `https://${address.domain}`);
   const addressOf = (environment: any, address: any): object => {
@@ -220,6 +371,13 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
       address.rollout = host.deploy(environment, caller, { trigger: "addresses", version: current.version, runtime: current.runtime, sourceDeploymentId: current.id }).id;
     }
   };
+  /** What an environment that runs something answers at. */
+  const urlsOf = (environmentId: string): string[] => {
+    const environment = host.environments.get(environmentId)!;
+    if (environment.currentDeploymentId === null) return [];
+    return [...(addresses.get(environmentId)?.values() ?? [])].map((address) => address.applied ?? defaultAddress(environment, address));
+  };
+  const domains = fullHostBaseDomains(host, collections.targets, urlsOf);
   const primaryOf = (environmentId: string): any => [...(addresses.get(environmentId)?.values() ?? [])].find((address) => address.primary);
   const newVolume = (environment: any, need: string, access: string, sizeGib: number, state: string): any => {
     const made = {
@@ -236,6 +394,7 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     if (environment.currentDeploymentId !== null) environment.configurationChanged = { ...was, volumes: [...new Set([...was.volumes, ...part.volumes])] };
   };
   worlds.set(host, {
+    ...people.world,
     sessions(targetId, sessions, capability) {
       const target = collections.targets.get(targetId);
       if (!target) throw new TypeError(`no target ${targetId}`);
@@ -266,6 +425,16 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
         if (!volumesBy((one) => one.environmentId === environmentId && one.need === need).length) newVolume(environment, need, declared.access ?? "single-writer", declared.sizeGib ?? 1, "ready");
       }
     },
+    routes(targetId, routingAddresses) {
+      const target = collections.targets.get(targetId);
+      if (!target) throw new TypeError(`no target ${targetId}`);
+      target.routingAddresses = [...routingAddresses];
+    },
+    room(environmentId, room) {
+      if (!host.environments.has(environmentId)) throw new TypeError(`no environment ${environmentId}`);
+      if (room) full.delete(environmentId);
+      else full.add(environmentId);
+    },
     prove(domain) {
       proven.add(domain);
     },
@@ -276,11 +445,21 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
   });
 
   const handlers: FullHostHandlers = {
-    createProject: ({ body }) => {
-      free(host.projects.values(), body.slug ?? slugOf(body.name));
-      const project = host.addProject(body.slug ?? slugOf(body.name), body.name);
-      host.addStage(project, body.stage?.slug ?? slugOf(body.stage?.name ?? "Production"), place(body.placement), { name: body.stage?.name ?? "Production" });
-      return created(project);
+    createProject: ({ body, caller }) => {
+      const slug = body.slug ?? slugOf(body.name);
+      if (slug === "") throw new Refusal("validation_failed", "The name gives no slug; send one.", { status: 422, errors: [{ pointer: "/body/slug", code: "required", message: "The name gives no slug; send one." }] });
+      free(host.projects.values(), slug);
+      // Chosen before anything is made: a refusal leaves no project behind.
+      const on = place(body.placement);
+      const project = host.addProject(slug, body.name);
+      host.addStage(project, body.stage?.slug ?? slugOf(body.stage?.name ?? "Production"), on, { name: body.stage?.name ?? "Production" });
+      people.created(project.id, caller);
+      const answer = created(host.projects, project);
+      const again = () => {
+        if (host.core.projectRole(caller, project.id) === null) throw new Refusal("not_found");
+        return answer.again!();
+      };
+      return { ...answer, again };
     },
     getProject: ({ parameters }) => ({ status: 200, body: host.named(host.projects, parameters.project), version: host.projects.get(parameters.project!)!.version }),
     updateProject: (request) => {
@@ -291,15 +470,17 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     deleteProject: ({ parameters }) => {
       const project = host.named(host.projects, parameters.project);
       removedWith((environment) => environment.projectId === project.id);
+      for (const stage of host.stagesOf(project.id)) host.stages.delete(stage.id);
       host.projects.delete(project.id);
+      people.removedProject(project.id);
       return { status: 204 };
     },
-    listProjectPlacements: (request) => page(request, [option]),
-    listPlacements: (request) => (host.named(host.projects, request.parameters.project), page(request, [option])),
+    listProjectPlacements: (request) => page(request, offeredPlacements()),
+    listPlacements: (request) => (host.named(host.projects, request.parameters.project), page(request, offeredPlacements())),
     createStage: ({ parameters, body }) => {
       const project = host.named(host.projects, parameters.project);
       free(host.stagesOf(project.id), body.slug ?? slugOf(body.name));
-      return created(host.addStage(project, body.slug ?? slugOf(body.name), place(body.placement), body));
+      return created(host.stages, host.addStage(project, body.slug ?? slugOf(body.name), place(body.placement), body));
     },
     getStage: ({ parameters }) => ({ status: 200, body: host.named(host.stages, parameters.stage), version: host.stages.get(parameters.stage!)!.version }),
     updateStage: (request) => {
@@ -311,14 +492,62 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
         stage.isDefault = false;
       }
       for (const environment of host.environments.values()) if (environment.stageId === stage.id && request.body.protected !== undefined) environment.protected = request.body.protected;
-      return changed(stage, { ...request.body, ...(request.body.placement ? { placement: place(request.body.placement) } : {}) });
+      // Another namespace on the stage's own target is for environments created from then on.
+      const destination = request.body.placement && placeFor(stage, request.body.placement);
+      // From a subscription nothing moves: the target is for environments created from then on.
+      if (destination && stage.placement.kind === "target" && destination.targetId !== (stage.placement as any).targetId) {
+        const environments = environmentsIn(stage.id);
+        const used = environments.some((environment) => host.deploymentsOf(environment.id).length > 0);
+        if (used && features.includes("stages.move")) {
+          const message = "An app was deployed in the stage, so its placement is changed by moving it.";
+          throw new Refusal("stage_in_use", message, { errors: [{ pointer: "/body/placement", code: "stage_in_use", message }] });
+        }
+        if (!used) for (const environment of environments) environment.placement = destination;
+      }
+      return changed(stage, { ...request.body, ...(destination ? { placement: destination } : {}) });
     },
     deleteStage: ({ parameters }) => {
       const stage = host.named(host.stages, parameters.stage);
       removedWith((environment) => environment.stageId === stage.id);
       host.stages.delete(stage.id);
+      people.removedStage(stage.id);
       changed(host.projects.get(stage.projectId), stage.isDefault ? { defaultStageId: null } : {});
       return { status: 204 };
+    },
+    moveStage: (request) => {
+      const stage = host.named(host.stages, request.parameters.stage);
+      at_(request, stage);
+      if ([stage, ...environmentsIn(stage.id)].some((held) => targetOn(held) === undefined)) {
+        throw new Refusal("feature_unsupported", "A stage with anything on a subscription is not moved.", { extensions: { feature: null } });
+      }
+      const destination = placeFor(stage, request.body.placement);
+      const moving = environmentsIn(stage.id).filter((environment) => environment.placement.targetId !== destination.targetId);
+      holding(moving.map(({ id }) => id));
+      // What has not switched, moved by the stage or by a drain, is canceled unless it goes to the target named now.
+      const arriving = new Map<string, string>();
+      for (const environment of host.environments.values()) {
+        if (environment.stageId !== stage.id) continue;
+        const deployment = unfinished(moves.get(stage.id)?.get(environment.id)) ?? unfinished(drains.get(targetOn(environment)!)?.moves.get(environment.id));
+        if (!deployment) continue;
+        if (targetOn(deployment as { placement: unknown }) === destination.targetId) arriving.set(environment.id, deployment.id);
+        else cancel(deployment);
+      }
+      moves.set(stage.id, new Map(moving.map((environment) => [environment.id, arriving.get(environment.id) ?? send(environment, destination, request.caller, "move")])));
+      // What the stage's move now makes is the drain's no more: stopping the drain leaves it, and the drain takes it only once it ends blocked.
+      for (const { id, placement } of moving) drains.get(placement.targetId!)?.moves.delete(id);
+      return { ...changed(stage, { placement: destination }), status: 202 };
+    },
+    listStageEnvironments: (request) => {
+      const stage = host.named(host.stages, request.parameters.stage);
+      const last = moves.get(stage.id);
+      const items = environmentsIn(stage.id).map((environment) => {
+        const id = last?.get(environment.id);
+        // Each read is a step of what is moving.
+        const deployment = unfinished(id);
+        if (deployment) host.step(deployment);
+        return targetEnvironment(environment, id);
+      });
+      return page(request, items);
     },
     setStageOrder: (request) => {
       const { parameters, body } = request;
@@ -344,7 +573,7 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
       const slug = body.slug ?? slugOf(body.name);
       mismatch(project.id, body);
       free(host.appsOf(project.id), slug);
-      return created(host.addApp(project, slug, source(body.source), body.name));
+      return created(host.apps, host.addApp(project, slug, source(body.source), body.name));
     },
     getApp: ({ parameters }) => ({ status: 200, body: host.named(host.apps, parameters.app), version: host.apps.get(parameters.app!)!.version }),
     updateApp: (request) => {
@@ -374,8 +603,9 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     createEnvironment: ({ parameters, body }) => {
       const app = host.named(host.apps, parameters.app);
       const stage = host.named(host.stages, body.stageId);
+      if (stage.projectId !== app.projectId) throw new Refusal("not_found");
       if (host.environmentOf(app.id, stage.id)) throw new Refusal("environment_exists");
-      return created(host.addEnvironment(app, stage));
+      return created(host.environments, host.addEnvironment(app, stage));
     },
     updateEnvironment: (request) => {
       at_(request, env(request));
@@ -393,10 +623,6 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     },
     getDeploymentState: (request) => {
       const project = host.named(host.projects, request.parameters.project);
-      const short = (id: string | null) => {
-        const one = id === null ? null : host.deployments.get(id)!;
-        return one && { id: one.id, trigger: one.trigger, status: one.status, version: one.version, runtime: one.runtime, provenance: one.provenance, errorCode: null, createdAt: one.createdAt, finishedAt: one.finishedAt };
-      };
       return page(request, host.appsOf(project.id).map((app) => ({ app, environments: host.stagesOf(project.id).flatMap((stage) => host.environmentOf(app.id, stage.id) ?? []).map((environment) => ({ environment, currentDeployment: short(environment.currentDeploymentId), latestDeployment: short(environment.latestDeploymentId) })) })));
     },
     getDefaultPlacement: () => {
@@ -542,7 +768,7 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
       const assignment = assign === undefined ? null : { need: assign.need ?? primaryOf(env(request).id)?.need ?? null, use: assign.use };
       const made = { id: host.newId("domain"), environmentId: env(request).id, domain, verified: false, verifiedAt: null, challenge: challenge(domain), assignment: assignment?.need ? assignment : null, lastCheck: null, recordMissingSince: null, detachedAt: null, expiresAt: at(), createdAt: at() };
       collections.domains.set(made.id, made);
-      return created(made);
+      return created(collections.domains, made);
     },
     getDomain: (request) => (env(request), { status: 200, body: collection("domains", "domain", request) }),
     deleteDomain: (request) => (collections.domains.delete(collection("domains", "domain", request).id), { status: 204 }),
@@ -625,26 +851,38 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
       return { status: 206, raw: bytes.slice(from, to + 1) as BodyInit, headers: { "content-type": MEDIA_TYPES.archive, "content-range": `bytes ${from}-${to}/${bytes.length}` } };
     },
     listTeloVersions: (request) => page(request, [{ version: host.telo, kernels: ["node"], stored: true }], { minimum: host.telo }),
-    listTargets: (request) => page(request, [...collections.targets.values()], { drivers: request.query.get("cursor") === null ? [] : null }),
-    createTarget: ({ body }) => {
-      const unavailable = (code: string, message: string) => ({ status: "unavailable", code, message });
-      const capabilities = { sessions: unavailable("sessions_unavailable", "no base domain"), desktopHost: unavailable("desktop_host_unavailable", "Only This computer runs desktop apps.") };
-      const made = { id: host.newId("target"), name: body.name, driver: null, isolated: null, settings: {}, facts: {}, credentialsSetAt: null, grants: [], update: "automatic", agent: null, status: "unverified", checkedAt: null, checks: null, capabilities, platform: null, allowedProjectIds: null, allowedNamespaces: null, baseDomains: [], defaultBaseDomain: null, routingAddresses: null, storageOfferings: [], capacity: null, version: 1, createdAt: at(), updatedAt: at(), deletedAt: null, drain: null, forwarding: 0, sessions: { max: 0, running: 0 } };
-      collections.targets.set(made.id, made);
-      return created(made);
+    listTargets: (request) => {
+      for (const target of collections.targets.values()) {
+        advance(target);
+        counted(target);
+      }
+      return page(request, [...collections.targets.values()], { drivers: request.query.get("cursor") === null ? [] : null });
     },
-    getTarget: (request) => ({ status: 200, body: collection("targets", "target", request), version: collection("targets", "target", request).version }),
+    createTarget: ({ body }) => {
+      const target: any = addTarget(body.name);
+      domains.held(target, body.baseDomains ?? []);
+      return created(collections.targets, target);
+    },
+    getTarget: (request) => ({ status: 200, body: followed(collection("targets", "target", request)), version: collection("targets", "target", request).version }),
     updateTarget: (request) => {
       const target = collection("targets", "target", request);
       at_(request, target);
-      const { sessions, ...rest } = request.body;
+      const { sessions, baseDomains, ...rest } = request.body;
+      if (baseDomains !== undefined) domains.held(target, baseDomains);
       // Lowering the most stops none of those running.
       if (sessions !== undefined) target.sessions = { max: sessions.max, running: target.sessions.running };
       return changed(target, rest);
     },
     deleteTarget: (request) => {
       const gone = collection("targets", "target", request);
+      const holds = [...host.environments.values()].filter((environment) => {
+        const going = stageMoving(environment) ?? unfinished(drains.get(targetOn(environment)!)?.moves.get(environment.id));
+        return targetOn(environment) === gone.id || (going !== undefined && targetOn(going as { placement: unknown }) === gone.id);
+      });
+      if (holds.length > 0 || [...host.stages.values()].some((stage) => targetOn(stage) === gone.id)) throw new Refusal("environment_exists", undefined, { extensions: { environmentIds: holds.map(({ id }) => id) } });
+      domains.remove(gone);
       collections.targets.delete(gone.id);
+      drains.delete(gone.id);
       placed.delete(gone.id);
       // No agent enrolls here, so there is no machine to clean: gone at once.
       return { status: 202, body: { ...gone, deletedAt: at() } };
@@ -666,32 +904,58 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
       const target = collection("targets", "target", request);
       const held = [...offerings.values()].filter((one) => one.targetId === target.id);
       if (held.length > 0) throw new Refusal("need_offering_exists", `The target holds the environment of the need offering ${held[0].name}.`, { extensions: { needOfferingIds: held.map(({ id }) => id) } });
-      // No agent enrolls here, so no target holds an environment: what a drain needs is a destination.
-      const destination = request.body.toTargetId === undefined ? undefined : collections.targets.get(request.body.toTargetId);
+      const toTargetId = request.body.toTargetId ?? target.drain?.toTargetId;
+      const destination = toTargetId === undefined ? undefined : collections.targets.get(toTargetId);
       if (!destination || destination.id === target.id || destination.drain) throw new Refusal("placement_required");
-      target.drain = { toTargetId: destination.id, startedAt: target.drain?.startedAt ?? at(), startedBy: target.drain?.startedBy ?? request.caller.principal, remaining: 0, moving: 0, blocked: 0 };
-      return { status: 200, body: target };
+      if (!domains.takes(target, destination)) throw new Refusal("validation_failed", undefined, { status: 422, errors: [{ pointer: "/body/toTargetId", code: "invalid_value", message: "would hold more than 16 base domains" }] });
+      if (target.drain && target.drain.toTargetId !== destination.id) throw new Refusal("validation_failed", undefined, { status: 422, errors: [{ pointer: "/body/toTargetId", code: "invalid_value", message: "is not the destination of the drain going on" }] });
+      if (!target.drain) {
+        target.drain = { toTargetId: destination.id, startedAt: at(), startedBy: request.caller.principal, remaining: 0, moving: 0, blocked: 0 };
+        drains.set(target.id, { caller: request.caller, moves: new Map() });
+        // The stages and the default placement name the destination before anything has moved.
+        const named = placementAt(destination.id);
+        for (const stage of host.stages.values()) {
+          if (targetOn(stage) !== target.id) continue;
+          changed(stage, { placement: named });
+          redirect(stage.id, named, request.caller);
+        }
+        if (defaultPlacement?.placement.targetId === target.id) defaultPlacement = { ...defaultPlacement, placement: named };
+      }
+      advance(target, true);
+      return { status: 200, body: counted(target) };
     },
     undrainTarget: (request) => {
       const target = collection("targets", "target", request);
+      for (const id of drains.get(target.id)?.moves.values() ?? []) {
+        const deployment = unfinished(id);
+        if (deployment) cancel(deployment);
+      }
+      drains.delete(target.id);
       target.drain = null;
       return { status: 200, body: target };
     },
-    listTargetEnvironments: (request) => (collection("targets", "target", request), page(request, [])),
-    listForwards: (request) => (collection("targets", "target", request), page(request, [])),
+    listTargetEnvironments: (request) => {
+      const target = followed(collection("targets", "target", request));
+      const drain = drains.get(target.id);
+      const ids = new Set([...boundTo(target.id).map(({ id }) => id), ...(drain?.moves.keys() ?? [])]);
+      const items = [...ids].sort().flatMap((id) => host.environments.get(id) ?? []).map((environment) => targetEnvironment(environment, stageMoving(environment)?.id ?? drain?.moves.get(environment.id)));
+      return page(request, items);
+    },
+    listForwards: (request) => page(request, domains.forwards(collection("targets", "target", request))),
     listTargetSessions: (request) => page(request, [...(placed.get(collection("targets", "target", request).id) ?? [])]),
     listBaseDomains: (request) => page(request, [...collections.baseDomains.values()]),
     createBaseDomain: ({ body: { domain } }) => {
       if ([...collections.baseDomains.values()].some((one) => one.domain === domain)) throw new Refusal("base_domain_in_use");
       const made = { id: host.newId("baseDomain"), domain, verified: false, verifiedAt: null, challenge: challenge(domain), lastCheck: null, targetIds: [], createdAt: at() };
       collections.baseDomains.set(made.id, made);
-      return created(made);
+      return created(collections.baseDomains, made);
     },
     getBaseDomain: (request) => ({ status: 200, body: collection("baseDomains", "baseDomain", request) }),
     deleteBaseDomain: (request) => (collections.baseDomains.delete(collection("baseDomains", "baseDomain", request).id), { status: 204 }),
     verifyBaseDomain: (request) => ({ status: 200, body: collection("baseDomains", "baseDomain", request) }),
     listTokens: (request) => page(request, [...collections.tokens.values()].map(({ token: hidden, ...record }) => record)),
     createToken: ({ body, caller }) => {
+      checkLimit(host, body);
       const record = { id: host.newId("token"), name: body.name, role: body.role, projects: body.projects ?? null, stages: body.stages ?? null, createdBy: caller.principal, createdAt: at(), lastUsedAt: null, expiresAt: body.expiresAt ?? null };
       const token = host.mint({ principal: { type: "token", id: record.id, name: record.name }, role: record.role, projects: record.projects, stages: record.stages, expiresAt: record.expiresAt });
       collections.tokens.set(record.id, { ...record, token });
@@ -705,12 +969,13 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     },
     listTrusts: (request) => page(request, [...collections.trusts.values()]),
     createTrust: ({ body, caller }) => {
+      checkLimit(host, body);
       const made = { id: host.newId("trust"), name: body.name, type: body.type, issuer: body.issuer ?? "https://token.actions.githubusercontent.com", claims: body.claims ?? { repository: [body.repository], ...(body.ref ? { ref: [body.ref] } : {}), ...(body.environment ? { environment: [body.environment] } : {}) }, role: body.role, projects: body.projects ?? null, stages: body.stages ?? null, createdBy: caller.principal, createdAt: at(), lastUsedAt: null };
       collections.trusts.set(made.id, made);
-      return created(made);
+      return created(collections.trusts, made);
     },
     deleteTrust: (request) => (collections.trusts.delete(collection("trusts", "trust", request).id), { status: 204 }),
-    listAudit: (request) => page(request, audit),
+    listAudit: (request) => page(request, [...people.audit, ...audit]),
     listNeedOfferings: (request) => page(request, [...offerings.values()]),
     createNeedOffering: ({ body }) => {
       const environment = host.environments.get(body.environmentId);
@@ -721,7 +986,7 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
       const made = { id: host.newId("needOffering"), name: body.name, environmentId: environment.id, targetId: environment.placement.kind === "target" ? environment.placement.targetId : null, allowedProjectIds: body.allowedProjectIds ?? null, ...answer, features: [...(answer.features ?? [])], external: answer.external ?? false, available: true, message: null };
       offerings.set(made.id, made);
       offered();
-      return created(made);
+      return created(offerings, made);
     },
     getNeedOffering: (request) => ({ status: 200, body: host.named(offerings, request.parameters.offering) }),
     updateNeedOffering: (request) => {
@@ -743,12 +1008,25 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     },
     listProjectNeedClaims: (request) => (host.named(host.projects, request.parameters.project), page(request, [])),
   };
+  /** What an account-less `getAccess` says of the credential, `canCreateProjects` left out. */
+  const untoldAccess = (told: Handler): Handler => async (request) => {
+    const answer = await told(request);
+    const { canCreateProjects: _, ...body } = answer.body as Record<string, unknown>;
+    return { ...answer, body };
+  };
   audit.push({ id: "aud_0000000000000000000000", at: at(), actor: principal, action: "project.created", target: null, projectId: null, clientAddress: null, userAgent: null, metadata: {} });
   return {
     features,
+    ...(accounted ? people.description : {}),
+    scopeOf: (request) => {
+      const { invitation } = request.parameters;
+      if (invitation === undefined) return host.scopeOf(request);
+      const projectId = people.projectOfInvitation(invitation);
+      return projectId === null ? null : { projectId, stageId: null, protected: false };
+    },
     versionTypes: features.includes("archives") ? ["archive", "source", "oci"] : ["oci"],
-    authorization: [{ type: "token" }, { type: "id-token", url: `${host.address}/deploy/id-token` }],
-    handlers: { ...handlers, ...(replace?.(handlers) ?? {}) },
+    authorization: options.authorization ?? (accounted ? accountAuthorization(host.address) : [{ type: "token" }, { type: "id-token", url: `${host.address}/deploy/id-token` }]),
+    handlers: { ...handlers, ...(accounted ? people.handlers : {}), ...((options.tellsProjectCreation ?? true) ? {} : { getAccess: untoldAccess(people.handlers.getAccess!) }), ...(replace?.(handlers) ?? {}) },
     outside: async (request, url) => (url.href === `${host.address}/deploy/id-token` ? new Response(JSON.stringify({ ...problem("unauthorized"), sent: request.method }), { status: 401, headers: { "content-type": MEDIA_TYPES.problem, "www-authenticate": "Bearer" } }) : null),
   };
 }

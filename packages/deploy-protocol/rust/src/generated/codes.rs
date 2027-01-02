@@ -43,6 +43,7 @@ closed_words! {
         StagesCreate = "stages.create",
         StagesOrder = "stages.order",
         StagesProtected = "stages.protected",
+        StagesMove = "stages.move",
         AppsCreate = "apps.create",
         Archives = "archives",
         TeloVersions = "teloVersions",
@@ -78,6 +79,7 @@ closed_words! {
         PlacementsSubscription = "placements.subscription",
         DeploymentState = "deploymentState",
         Audit = "audit",
+        Members = "members",
     }
 }
 
@@ -89,6 +91,7 @@ impl Feature {
             Self::StagesCreate => "creating, changing and deleting stages, and choosing the default",
             Self::StagesOrder => "reordering stages",
             Self::StagesProtected => "protected stages",
+            Self::StagesMove => "moving a stage to another target",
             Self::AppsCreate => "creating, changing and deleting apps, and adding one to a stage or taking it out",
             Self::Archives => "versions of type `archive`, and of type `source` where `versionTypes` holds it: uploading, asking for and reading archives",
             Self::TeloVersions => "listing telo releases, and the registry mirror holding them",
@@ -124,6 +127,7 @@ impl Feature {
             Self::PlacementsSubscription => "placements on subscriptions",
             Self::DeploymentState => "one read of everything that runs",
             Self::Audit => "the audit log",
+            Self::Members => "project members and invitations",
         }
     }
 }
@@ -135,15 +139,20 @@ closed_words! {
         IdempotencyKeyRequired = "idempotency_key_required",
         Unauthorized = "unauthorized",
         InsufficientRole = "insufficient_role",
+        AccountRequired = "account_required",
         OriginNotAllowed = "origin_not_allowed",
         NotFound = "not_found",
+        InvitationInvalid = "invitation_invalid",
         FeatureUnsupported = "feature_unsupported",
         StageRequired = "stage_required",
         SlugTaken = "slug_taken",
+        MemberExists = "member_exists",
+        LastProjectAdmin = "last_project_admin",
         AppSourceMismatch = "app_source_mismatch",
         PlacementRequired = "placement_required",
         EnvironmentSuspended = "environment_suspended",
         EnvironmentExists = "environment_exists",
+        StageInUse = "stage_in_use",
         TargetHostsControlPlane = "target_hosts_control_plane",
         CurrentDeploymentMissing = "current_deployment_missing",
         RollbackCandidateMissing = "rollback_candidate_missing",
@@ -204,7 +213,13 @@ impl ProblemCode {
             Self::InsufficientRole => &ProblemInfo {
                 status: &[403],
                 meaning: "The credential may see this and may not do it.",
-                extensions: &[("requiredRole", "the role that may"), ("stageId", "the protected or excluded stage, null otherwise")],
+                extensions: &[("requiredRole", "the role in the project or the stage that may; null where no role in a project decides, and `detail` then says who may"), ("stageId", "the stage where the role would do but for a limit or the protection, null otherwise")],
+                retried: &[],
+            },
+            Self::AccountRequired => &ProblemInfo {
+                status: &[403],
+                meaning: "The request is for an account, and the credential is nobody's.",
+                extensions: &[],
                 retried: &[],
             },
             Self::OriginNotAllowed => &ProblemInfo {
@@ -219,9 +234,15 @@ impl ProblemCode {
                 extensions: &[],
                 retried: &[],
             },
+            Self::InvitationInvalid => &ProblemInfo {
+                status: &[404],
+                meaning: "The invitation cannot be used: used, revoked, expired or never made.",
+                extensions: &[],
+                retried: &[],
+            },
             Self::FeatureUnsupported => &ProblemInfo {
                 status: &[404],
-                meaning: "The host does not serve the request, or the member, query parameter or variant it carries.",
+                meaning: "The host does not serve the request, or the member, query parameter or variant it carries, or does not serve it for what it names (moving a stage on a subscription).",
                 extensions: &[("feature", "the feature that would advertise it, null when none would")],
                 retried: &[],
             },
@@ -234,6 +255,18 @@ impl ProblemCode {
             Self::SlugTaken => &ProblemInfo {
                 status: &[409],
                 meaning: "Another live one of the same parent has the name.",
+                extensions: &[],
+                retried: &[],
+            },
+            Self::MemberExists => &ProblemInfo {
+                status: &[409],
+                meaning: "The account is a member of the project already.",
+                extensions: &[],
+                retried: &[],
+            },
+            Self::LastProjectAdmin => &ProblemInfo {
+                status: &[409],
+                meaning: "It would leave the project without an active `admin` limited to no stage.",
                 extensions: &[],
                 retried: &[],
             },
@@ -259,6 +292,12 @@ impl ProblemCode {
                 status: &[409],
                 meaning: "The app is in that stage already; or an environment, or a stage naming a target, stands in the way of a removal.",
                 extensions: &[("environmentIds", "the environments, as far as the caller may see them")],
+                retried: &[],
+            },
+            Self::StageInUse => &ProblemInfo {
+                status: &[409],
+                meaning: "An app was deployed in the stage, so its placement is changed by moving it.",
+                extensions: &[],
                 retried: &[],
             },
             Self::TargetHostsControlPlane => &ProblemInfo {
@@ -341,7 +380,7 @@ impl ProblemCode {
             },
             Self::NeedOfferingExists => &ProblemInfo {
                 status: &[409],
-                meaning: "The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on.",
+                meaning: "The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on, or of moving its stage.",
                 extensions: &[("needOfferingIds", "the offerings")],
                 retried: &[],
             },

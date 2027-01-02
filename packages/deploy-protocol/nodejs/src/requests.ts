@@ -1,6 +1,6 @@
 import { FEATURES } from "./generated/codes.js";
 import { MEMBER_FEATURES, REQUESTS } from "./generated/request-table.js";
-import type { Role, RequestShapes } from "./generated/shapes.js";
+import type { Id, Role, RequestShapes } from "./generated/shapes.js";
 
 export type RequestId = keyof RequestShapes;
 
@@ -15,9 +15,14 @@ export interface RequestDefinition<Id extends string = RequestId> {
   readonly feature: string | null;
   /** The least role; null for any credential. */
   readonly role: Role | null | (string & {});
-  /** `host`: an admin whose credential is limited to no project or stage. `none`: no credential. */
-  readonly scope: "project" | "host" | "none" | (string & {});
-  /** In a protected stage it takes `admin`, or a token naming the stage. */
+  /**
+   * `host`: with the role `admin`, one whose credential is limited to no project or stage.
+   * `project-creation`: whoever `Access.canCreateProjects` is true for. `project-or-self`: the role in
+   * the project, or any member where the account in the path is their own. `none`: no credential. A
+   * host refuses a scope it does not know.
+   */
+  readonly scope: "project" | "host" | "project-creation" | "project-or-self" | "none" | (string & {});
+  /** In a protected stage it takes an `admin`, or a `deployer` whose stage limit names the stage. */
   readonly protectedStage: boolean;
   readonly query: readonly string[];
   readonly ifMatch: "required" | "optional" | null | (string & {});
@@ -139,4 +144,51 @@ const RANK: Readonly<Record<string, number>> = { viewer: 1, deployer: 2, admin: 
 /** Whether `role` permits what asks for `minimum`. A role not known permits nothing. */
 export function permits(role: string | null, minimum: Role): boolean {
   return role !== null && Object.hasOwn(RANK, role) && RANK[role]! >= RANK[minimum]!;
+}
+
+/** One thing that gives a caller a role: the role of the credential itself, or a membership. */
+export interface RoleSource {
+  readonly role: string | null;
+  /** The only projects it gives a role in; null for no such limit. An empty list is a limit. A membership names its one project. */
+  readonly projects: readonly Id[] | null;
+  /** The only stages in which it is more than a viewer; null for no such limit. An empty list is a limit. */
+  readonly stages: readonly Id[] | null;
+}
+
+/** A stage as a role is judged in it; a `Stage` is one. */
+export interface RoleStage {
+  readonly projectId: Id;
+  readonly id: Id;
+  readonly protected: boolean;
+}
+
+/** A project as a whole. `stageIds`: its stages, or at least those of them a source's `stages` names. */
+export interface RoleProject {
+  readonly projectId: Id;
+  readonly stageIds: readonly Id[];
+}
+
+export type RolePlace = RoleProject | RoleStage;
+
+/**
+ * The role the sources give in a place, their limits applied here: the highest that one source alone
+ * gives there, so two limited ones never add up. Null when none gives one, and then the project does
+ * not exist for the caller; a role not known gives nothing.
+ */
+export function effectiveRole(sources: readonly RoleSource[], place: RolePlace): Role | null {
+  let best: Role | null = null;
+  for (const source of sources) {
+    const given = roleFrom(source, place);
+    if (given !== null && (best === null || RANK[given]! > RANK[best]!)) best = given;
+  }
+  return best;
+}
+
+function roleFrom({ role, projects, stages }: RoleSource, place: RolePlace): Role | null {
+  if (!permits(role, "viewer")) return null;
+  if (projects !== null && !projects.includes(place.projectId)) return null;
+  if (role === "viewer") return "viewer";
+  if (stages === null) return !("stageIds" in place) && place.protected && role === "deployer" ? "viewer" : (role as Role);
+  if ("stageIds" in place) return stages.some((id) => place.stageIds.includes(id)) ? "deployer" : "viewer";
+  return stages.includes(place.id) ? (role as Role) : "viewer";
 }

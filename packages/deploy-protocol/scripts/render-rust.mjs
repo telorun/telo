@@ -203,7 +203,7 @@ function table(schema) {
         path: ${quoted(request.path)},
         feature: ${feature(request.feature)},
         role: ${request.role === null ? "None" : `Some(Role::${pascal(request.role)})`},
-        scope: Scope::${word(request.scope, { project: "Project", host: "Host", none: "None" })},
+        scope: Scope::${word(request.scope, { project: "Project", host: "Host", none: "None", "project-creation": "ProjectCreation", "project-or-self": "ProjectOrSelf" })},
         protected_stage: ${request.protectedStage},
         query: &[${request.query.map(({ name }) => quoted(name)).join(", ")}],
         if_match: IfMatch::${word(request.ifMatch, { required: "Required", optional: "Optional", null: "None" })},

@@ -1,0 +1,34 @@
+units:
+  packages/deploy-protocol: Added
+body: >-
+  A control plane can serve project members and invitations (`members`) and move a stage
+  to another target (`stages.move`).
+
+
+  - `effectiveRole` (Rust `effective_role`) gives the role of a caller in a project or a
+  stage, held by `conformance/roles.json`.
+
+  - Breaking: `updateStage` naming another target is 409 `stage_in_use` while an app is
+  deployed in the stage; send `moveStage` instead.
+
+  - Breaking: `createProject` with a name that gives no slug is 422 at `/body/slug`;
+  send a `slug`.
+
+  - Breaking: `Access.role` is null for an account with memberships, unless it is the
+  admin of the host; read `Project.role` and `Stage.role`.
+
+  - Breaking: `requiredRole` is null where no role in a project decides, as for requests
+  of the host; show `detail`.
+
+  - A target that forwards addresses may be drained to any target; `deleteTarget` is
+  `environment_exists` while several targets could inherit its base domain.
+
+  - A credential limited to stages may create and change apps, and a limit naming a
+  stage or project that is not there is 422.
+
+  - `createProject` and `listProjectPlacements` are taken from whoever
+  `Access.canCreateProjects` is true for, and hosts may list one `oauth` entry per
+  client.
+
+  - New problem codes: `stage_in_use`, `member_exists`, `last_project_admin`,
+  `account_required` and `invitation_invalid`.

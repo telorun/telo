@@ -57,7 +57,7 @@ export interface Discovery {
   /** The host's own version; for display only. */
   readonly version: string;
   /** The optional parts the host serves. */
-  readonly features: readonly ("projects.create" | "stages.create" | "stages.order" | "stages.protected" | "apps.create" | "archives" | "teloVersions" | "variables" | "variables.erase" | "needs" | "events" | "logs" | "cancel" | "promote" | "rollback" | "redeploy" | "restart" | "suspend" | "scale" | "scale.toZero" | "resources" | "restore" | "purge" | "volumes" | "volumes.move" | "needOfferings" | "needClaims" | "addresses" | "domains" | "baseDomains" | "targets" | "targets.drain" | "sessions" | "tokens" | "trusts" | "defaultPlacement" | "placements.subscription" | "deploymentState" | "audit" | (string & {}))[];
+  readonly features: readonly ("projects.create" | "stages.create" | "stages.order" | "stages.protected" | "stages.move" | "apps.create" | "archives" | "teloVersions" | "variables" | "variables.erase" | "needs" | "events" | "logs" | "cancel" | "promote" | "rollback" | "redeploy" | "restart" | "suspend" | "scale" | "scale.toZero" | "resources" | "restore" | "purge" | "volumes" | "volumes.move" | "needOfferings" | "needClaims" | "addresses" | "domains" | "baseDomains" | "targets" | "targets.drain" | "sessions" | "tokens" | "trusts" | "defaultPlacement" | "placements.subscription" | "deploymentState" | "audit" | "members" | (string & {}))[];
   /** The types of version a deployment may name. */
   readonly versionTypes: readonly ("archive" | "oci" | "source" | (string & {}))[];
   /** How to obtain a credential, in the host's order of preference; a client takes the first type it can use and skips types it does not know. */
@@ -71,7 +71,7 @@ export interface Authorization {
   readonly url?: string;
   /** `oauth`: the authorization server. */
   readonly issuer?: string;
-  /** `oauth`: the client to act as. */
+  /** `oauth`: the client to act as. A host may list one entry per client, `telo-cli` and `studio`. */
   readonly clientId?: string;
   /** `oauth`: the resource the access token is for. */
   readonly resource?: string;
@@ -126,7 +126,7 @@ export interface Problem {
 export interface Principal {
   /** `token`: a deploy token. `user`: a person who signed in. `workload`: a job trusted by its identity token. `agent`: a target's agent. `system`: the host itself. */
   readonly type: "token" | "user" | "workload" | "agent" | "system" | (string & {});
-  /** Stable for the principal. */
+  /** Stable for the principal; a `user`'s is the account's id. */
   readonly id: string;
   /** What to call it. */
   readonly name: string | null;
@@ -135,14 +135,18 @@ export interface Principal {
 /** What the credential may do. */
 export interface Access {
   readonly principal: Principal;
-  /** The role held in every project the credential reaches; null when each project gives its own (`Project.role`). */
+  /** The role the credential has outside memberships: null where it has none, and where the account is a member of any project, unless the role is `admin` limited to nothing. `Project.role` and `Stage.role` say what the caller may do. */
   readonly role: "viewer" | "deployer" | "admin" | (string & {}) | null;
-  /** The only projects reached; null for no such limit. */
+  /** The only projects reached; null for no such limit, and with a null `role`. */
   readonly projects: readonly Id[] | null;
-  /** The only stages in which it may do more than a viewer; null for no such limit. */
+  /** The only stages in which it may do more than a viewer; null for no such limit, and with a null `role`. */
   readonly stages: readonly Id[] | null;
   /** When the credential stops working; null when only disuse ends it. */
   readonly expiresAt: Timestamp | null;
+  /** Whether this credential may create a project. */
+  readonly canCreateProjects?: boolean;
+  /** Where the account behind the credential administers the host in a browser; null for a deploy token, an account that administers nothing, and a host with no such page. */
+  readonly consoleUrl?: string | null;
 }
 
 /** What names or ids stand for; each null when there is none the caller may see. */
@@ -240,6 +244,8 @@ export interface TargetPlacement {
   /** What to call it. */
   readonly name: string;
   readonly provider: PlacementProvider | null;
+  /** Whether the target isolates what runs there, as `Target.isolated`; null when not known. */
+  readonly isolated?: boolean | null;
 }
 
 /** On a subscription. */
@@ -317,7 +323,7 @@ export interface Project {
   readonly slug: Slug;
   /** The stage a request without one means; null for none. */
   readonly defaultStageId: Id | null;
-  /** The caller's role in it. */
+  /** The caller's role for what belongs to the project as a whole; an `admin` limited to stages reads `deployer`. */
   readonly role: "viewer" | "deployer" | "admin" | (string & {});
   readonly version: ResourceVersion;
   readonly createdAt: Timestamp;
@@ -333,7 +339,7 @@ export interface ProjectPage {
 
 export interface CreateProject {
   readonly name: DisplayName;
-  /** Derived from `name` when left out. */
+  /** Derived from `name` when left out; a name that gives none is 422 `validation_failed` at `/body/slug`. */
   readonly slug?: Slug;
   /** Where its first stage runs. */
   readonly placement?: PlacementChoice;
@@ -359,8 +365,10 @@ export interface Stage {
   readonly position: number;
   /** Whether it is the project's default stage. Not part of `version`. */
   readonly isDefault: boolean;
-  /** Changing anything in it needs `admin`, or a token naming it. */
+  /** Changing anything in it needs `admin`, or a `deployer` whose stage limit names it. */
   readonly protected: boolean;
+  /** The role the caller's requests in the stage are judged by, limits and protection applied; a host with `members` always sends it. */
+  readonly role?: "viewer" | "deployer" | "admin" | (string & {});
   /** Where environments created in it from now on run. */
   readonly placement: Placement;
   readonly version: ResourceVersion;
@@ -385,7 +393,7 @@ export interface CreateStage {
 export interface UpdateStage {
   readonly name?: DisplayName;
   readonly slug?: Slug;
-  /** For environments created from now on; none moves. */
+  /** Another target is refused `stage_in_use` while an environment of it that is not deleted has a deployment; otherwise its apps follow the stage. Another `namespace` on the same target, and a change to or from a subscription, is for environments created from now on; none moves. */
   readonly placement?: PlacementChoice;
   /** Needs the feature `stages.protected`. */
   readonly protected?: boolean;
@@ -398,6 +406,15 @@ export interface SetStageOrder {
 
 export interface SetDefaultStage {
   readonly stageId: Id;
+}
+
+/** Where to move a stage. */
+export interface MoveStage {
+  /** The target. Its namespace stays on the stage's own target; on another it is the one the host gives where none is named. */
+  readonly placement: {
+    readonly kind: "target";
+    readonly targetId: Id;
+  };
 }
 
 /** A directory of a workspace. */
@@ -609,7 +626,7 @@ export interface DeploymentStatePage {
 }
 
 /** What made a deployment. */
-export type Trigger = "deploy" | "promote" | "redeploy" | "rollback" | "restart" | "addresses" | "resume" | "drain" | "claims" | (string & {});
+export type Trigger = "deploy" | "promote" | "redeploy" | "rollback" | "restart" | "addresses" | "resume" | "drain" | "claims" | "move" | (string & {});
 
 /** Where a deployment is. */
 export type DeploymentStatus = "queued" | "resolving" | "preparing" | "applying" | "progressing" | "healthy" | "failed" | "canceled" | "superseded" | (string & {});
@@ -815,7 +832,7 @@ export interface DeploymentSpec {
 export interface Deployment {
   readonly id: Id;
   readonly environmentId: Id;
-  /** Where it runs: where its environment runs, or for one moving it (`drain`) where it moves it to. Null where the host does not say. */
+  /** Where it runs: where its environment runs, or for one moving it (`drain`, `move`) where it moves it to. Null where the host does not say. */
   readonly placement: Placement | null;
   readonly trigger: Trigger;
   readonly status: DeploymentStatus;
@@ -1568,7 +1585,7 @@ export interface AuditEntry {
   readonly id: Id;
   readonly at: Timestamp;
   readonly actor: Principal;
-  /** `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`. */
+  /** `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`, and a stage's move is `stage.moved`. Members' and invitations' are `member.added`, `member.updated`, `member.removed`, `invitation.created`, `invitation.revoked` and `invitation.accepted`. */
   readonly action: string;
   /** What it was done to. */
   readonly target: {
@@ -1578,7 +1595,7 @@ export interface AuditEntry {
   readonly projectId: Id | null;
   readonly clientAddress: string | null;
   readonly userAgent: string | null;
-  /** Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values. */
+  /** Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values. `stage.moved` tells `toTargetId`, where the stage was moved. */
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
@@ -1609,9 +1626,9 @@ export interface SetDrain {
   readonly toTargetId?: Id;
 }
 
-/** How an environment's move off a drained target stands. */
+/** How an environment's move off a drained target, or with its stage, stands. */
 export interface TargetMove {
-  /** `waiting`: not begun. `moving`: `deployment` moves it. `moved`: it runs at the destination. `blocked`: its move failed, `error` says why, and it serves where it was. */
+  /** `waiting`: not begun. `moving`: `deployment` moves it. `moved`: its move is done; `environment.placement` says where it runs now. `blocked`: its move failed, `error` says why, and it serves where it was. */
   readonly status: "waiting" | "moving" | "moved" | "blocked" | (string & {});
   /** The deployment moving it, or that last tried; null for one moved with nothing running. */
   readonly deployment: DeploymentSummary | null;
@@ -1619,17 +1636,17 @@ export interface TargetMove {
   readonly error: DeploymentError | null;
 }
 
-/** An environment on a target, with what it belongs to. */
+/** An environment on a target or in a stage, with what it belongs to. */
 export interface TargetEnvironment {
   readonly environment: Environment;
   readonly project: Project;
   readonly app: App;
   readonly stage: Stage;
-  /** Its move while the target is drained; null otherwise. */
+  /** Of a target's list: its move while the target is drained. Of a stage's list: its move in the stage's last move. Null otherwise. */
   readonly move: TargetMove | null;
 }
 
-/** Environments on a target. */
+/** Environments on a target, or in a stage. */
 export interface TargetEnvironmentPage {
   readonly items: readonly TargetEnvironment[];
   /** The cursor of the next page, null on the last. */
@@ -1644,7 +1661,7 @@ export interface Forward {
   readonly stage: Stage;
   /** The URL it is, or the pattern of a family of hosts. */
   readonly address: string;
-  /** The DNS record that leads it to this target, to be pointed where the environment runs now: `*.<base domain>` for a name under a base domain and for a custom domain whose record is a CNAME, the name itself at a zone's apex or with no base domain; null for a port of the machine. */
+  /** The DNS record that leads it to this target, to be pointed where the environment runs now. For a drained target: `*.<base domain>` for a name under a base domain and for a custom domain whose record is a CNAME, the name itself at a zone's apex or with no base domain. For a target that is not drained: the name itself, never `*.<base domain>`. Null for a port of the machine. */
   readonly record: string | null;
   /** Whether it leads to this target still, as the host's own DNS checks last found; true for a port of the machine; null before it was checked, and where this target's addresses are not known (behind a proxy). */
   readonly resolvesHere: boolean | null;
@@ -1693,6 +1710,94 @@ export interface TargetSessionPage {
   readonly nextCursor: string | null;
 }
 
+/** An account with a role in one project. */
+export interface Member {
+  readonly accountId: Id;
+  /** What to call the account. */
+  readonly name: string;
+  /** Null unless the caller is the project's `admin`, and where the host holds no address. */
+  readonly email: string | null;
+  /** The role of the membership. */
+  readonly role: "viewer" | "deployer" | "admin" | (string & {});
+  /** The stages it is limited to; null for no such limit. An empty list is a limit. */
+  readonly stages: readonly Id[] | null;
+  /** `blocked`: the host has blocked the account. */
+  readonly status: "active" | "blocked" | (string & {});
+  readonly addedBy: Principal;
+  readonly addedAt: Timestamp;
+}
+
+/** In the order they were added. */
+export interface MemberPage {
+  readonly items: readonly Member[];
+  /** The cursor of the next page, null on the last. */
+  readonly nextCursor: string | null;
+}
+
+export interface AddMember {
+  readonly accountId: Id;
+  readonly role: Role;
+  /** The stages it is limited to; no limit when left out. A viewer in every other stage; naming a protected one admits a deployer. */
+  readonly stages?: readonly Id[];
+}
+
+/** What is left out is unchanged; the last write wins. */
+export interface UpdateMember {
+  readonly role?: Role;
+  /** Null clears the limit, a list replaces it. */
+  readonly stages?: readonly Id[] | null;
+}
+
+/** An invitation that can still be accepted, without its token. */
+export interface Invitation {
+  readonly id: Id;
+  /** The role it gives. */
+  readonly role: "viewer" | "deployer" | "admin" | (string & {});
+  /** The stages the membership is limited to; null for no such limit. */
+  readonly stages: readonly Id[] | null;
+  readonly createdBy: Principal;
+  readonly createdAt: Timestamp;
+  readonly expiresAt: Timestamp;
+}
+
+/** Newest first. */
+export interface InvitationPage {
+  readonly items: readonly Invitation[];
+  /** The cursor of the next page, null on the last. */
+  readonly nextCursor: string | null;
+}
+
+export interface CreateInvitation {
+  readonly role: Role;
+  /** The stages it is limited to; no limit when left out. A viewer in every other stage; naming a protected one admits a deployer. */
+  readonly stages?: readonly Id[];
+}
+
+/** An invitation and its secret, told once. */
+export interface CreatedInvitation {
+  /** The whole token, `tpi_…`. */
+  readonly token: string;
+  /** The host's page that takes it, holding the token as the fragment `#invitation=<token>`; null where the host serves no such page. */
+  readonly url: string | null;
+  readonly record: Invitation;
+}
+
+export interface InvitationToken {
+  /** The invitation's whole token, `tpi_…`. */
+  readonly token: string;
+}
+
+/** What an invitation offers. */
+export interface InvitationOffer {
+  readonly projectName: DisplayName;
+  /** The role it gives. */
+  readonly role: "viewer" | "deployer" | "admin" | (string & {});
+  /** The names of the stages the membership would be limited to; null for no such limit. */
+  readonly stageNames: readonly string[] | null;
+  readonly invitedBy: Principal;
+  readonly expiresAt: Timestamp;
+}
+
 /** What each request sends and is answered, by its id. A stream's bytes are `text/event-stream`. */
 export interface RequestShapes {
   readonly discover: { readonly body: undefined; readonly response: Discovery };
@@ -1714,6 +1819,8 @@ export interface RequestShapes {
   readonly getStage: { readonly body: undefined; readonly response: Stage };
   readonly updateStage: { readonly body: UpdateStage; readonly response: Stage };
   readonly deleteStage: { readonly body: undefined; readonly response: undefined };
+  readonly moveStage: { readonly body: MoveStage; readonly response: Stage };
+  readonly listStageEnvironments: { readonly body: undefined; readonly response: TargetEnvironmentPage };
   readonly setStageOrder: { readonly body: SetStageOrder; readonly response: StageList };
   readonly setDefaultStage: { readonly body: SetDefaultStage; readonly response: Project };
   readonly listPlacements: { readonly body: undefined; readonly response: PlacementOptionPage };
@@ -1731,6 +1838,15 @@ export interface RequestShapes {
   readonly getDefaultPlacement: { readonly body: undefined; readonly response: DefaultPlacement };
   readonly setDefaultPlacement: { readonly body: SetDefaultPlacement; readonly response: DefaultPlacement };
   readonly clearDefaultPlacement: { readonly body: undefined; readonly response: undefined };
+  readonly listMembers: { readonly body: undefined; readonly response: MemberPage };
+  readonly addMember: { readonly body: AddMember; readonly response: Member };
+  readonly updateMember: { readonly body: UpdateMember; readonly response: Member };
+  readonly removeMember: { readonly body: undefined; readonly response: undefined };
+  readonly listInvitations: { readonly body: undefined; readonly response: InvitationPage };
+  readonly createInvitation: { readonly body: CreateInvitation; readonly response: CreatedInvitation };
+  readonly revokeInvitation: { readonly body: undefined; readonly response: undefined };
+  readonly readInvitation: { readonly body: InvitationToken; readonly response: InvitationOffer };
+  readonly acceptInvitation: { readonly body: InvitationToken; readonly response: Project };
   readonly promote: { readonly body: Promote; readonly response: Deployment };
   readonly rollback: { readonly body: Rollback; readonly response: Deployment };
   readonly redeploy: { readonly body: Redeploy; readonly response: Deployment };

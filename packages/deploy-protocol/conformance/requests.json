@@ -2471,6 +2471,670 @@
     }
   },
   {
+    "name": "update-stage-namespace",
+    "request": "updateStage",
+    "parameters": {
+      "stage": "stg_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "placement": {
+        "kind": "target",
+        "targetId": "tgt_1111111111111111111111",
+        "namespace": "shop-next"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
+      "body": {
+        "id": "stg_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Production",
+        "slug": "production",
+        "position": 2,
+        "isDefault": false,
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": "shop-next",
+          "name": "eu-1",
+          "provider": null
+        },
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "update-stage-from-an-ended-subscription",
+    "request": "updateStage",
+    "parameters": {
+      "stage": "stg_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "placement": {
+        "kind": "target",
+        "targetId": "tgt_1111111111111111111111"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
+      "body": {
+        "id": "stg_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Production",
+        "slug": "production",
+        "position": 2,
+        "isDefault": false,
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "move-stage",
+    "request": "moveStage",
+    "parameters": {
+      "stage": "stg_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "If-Match": "\"4\""
+    },
+    "body": {
+      "placement": {
+        "kind": "target",
+        "targetId": "tgt_2222222222222222222222"
+      }
+    },
+    "response": {
+      "status": 202,
+      "headers": {
+        "ETag": "\"5\""
+      },
+      "body": {
+        "id": "stg_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "name": "Production",
+        "slug": "production",
+        "position": 2,
+        "isDefault": false,
+        "protected": false,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_2222222222222222222222",
+          "namespace": null,
+          "name": "eu-2",
+          "provider": null
+        },
+        "version": 5,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-stage-environments",
+    "request": "listStageEnvironments",
+    "parameters": {
+      "stage": "stg_1111111111111111111111"
+    },
+    "query": {
+      "limit": "1"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "environment": {
+              "id": "env_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "appId": "app_1111111111111111111111",
+              "stageId": "stg_1111111111111111111111",
+              "protected": false,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_1111111111111111111111",
+                "namespace": null,
+                "name": "eu-1",
+                "provider": null
+              },
+              "limits": {
+                "instances": {
+                  "min": 1,
+                  "max": 20
+                },
+                "cpuMillicores": {
+                  "min": 50,
+                  "max": 8000
+                },
+                "memoryMiB": {
+                  "min": 128,
+                  "max": 16384
+                },
+                "scaleToZero": "optional"
+              },
+              "storage": {
+                "offerings": [
+                  {
+                    "id": "directory",
+                    "name": "Directory",
+                    "access": [
+                      "single-writer",
+                      "shared"
+                    ],
+                    "defaultFor": [
+                      "single-writer",
+                      "shared"
+                    ],
+                    "expandable": true,
+                    "guarantee": "single-machine",
+                    "performance": "standard"
+                  }
+                ],
+                "sizeGib": {
+                  "min": 1,
+                  "max": 1024
+                },
+                "totalGib": null
+              },
+              "needOfferings": [],
+              "label": "shop-production-k3x9q2",
+              "url": "https://shop-production-k3x9q2.apps.example.com",
+              "replicas": 1,
+              "readyReplicas": 1,
+              "cpuMillicores": 1000,
+              "memoryMiB": 512,
+              "timeouts": {
+                "startSeconds": 300,
+                "drainSeconds": 10,
+                "stopSeconds": 60
+              },
+              "suspended": false,
+              "suspendedReason": null,
+              "health": "healthy",
+              "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+              "scaleToZero": false,
+              "scaledToZero": false,
+              "scaleStatus": "applied",
+              "scaleErrorCode": null,
+              "scaleErrorMessage": null,
+              "scaleErrorDetail": null,
+              "currentDeploymentId": "dpl_1111111111111111111111",
+              "latestDeploymentId": "dpl_1111111111111111111111",
+              "configurationChanged": {
+                "variables": [
+                  "STRIPE_KEY"
+                ],
+                "needs": [],
+                "resources": [],
+                "volumes": []
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "project": {
+              "id": "prj_1111111111111111111111",
+              "name": "Acme",
+              "slug": "acme",
+              "defaultStageId": "stg_2222222222222222222222",
+              "role": "admin",
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "app": {
+              "id": "app_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Shop",
+              "slug": "shop",
+              "source": {
+                "type": "workspace",
+                "path": "apps/shop",
+                "name": "Shop"
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "stage": {
+              "id": "stg_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Production",
+              "slug": "production",
+              "position": 2,
+              "isDefault": false,
+              "protected": false,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_2222222222222222222222",
+                "namespace": null,
+                "name": "eu-2",
+                "provider": null
+              },
+              "version": 5,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "move": {
+              "status": "blocked",
+              "deployment": {
+                "id": "dpl_1111111111111111111111",
+                "trigger": "move",
+                "status": "failed",
+                "version": {
+                  "type": "archive",
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "runtime": {
+                  "telo": "0.150.0",
+                  "kernel": "node",
+                  "artifacts": [
+                    {
+                      "type": "image",
+                      "reference": "docker.io/telorun/node:0.150.0-slim",
+                      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    {
+                      "type": "binary",
+                      "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+                      "os": "linux",
+                      "arch": "amd64",
+                      "libc": "gnu",
+                      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                    }
+                  ]
+                },
+                "provenance": {
+                  "repository": "https://github.com/acme/shop",
+                  "commit": "4f2c9a1000000000000000000000000000000000",
+                  "path": "apps/shop",
+                  "dirty": false,
+                  "gitIgnoredFiles": 214
+                },
+                "errorCode": "capacity_exceeded",
+                "createdAt": "2026-12-01T10:00:00.000Z",
+                "finishedAt": "2026-12-01T10:01:00.000Z"
+              },
+              "error": {
+                "code": "capacity_exceeded",
+                "message": "There is no room for this where the environment runs.",
+                "detail": "512 MiB asked, 128 MiB free",
+                "diagnostics": []
+              }
+            }
+          }
+        ],
+        "nextCursor": "opaque"
+      }
+    }
+  },
+  {
+    "name": "list-stage-environments-moved",
+    "request": "listStageEnvironments",
+    "parameters": {
+      "stage": "stg_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "environment": {
+              "id": "env_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "appId": "app_1111111111111111111111",
+              "stageId": "stg_1111111111111111111111",
+              "protected": true,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_2222222222222222222222",
+                "namespace": null,
+                "name": "eu-2",
+                "provider": null
+              },
+              "limits": {
+                "instances": {
+                  "min": 1,
+                  "max": 20
+                },
+                "cpuMillicores": {
+                  "min": 50,
+                  "max": 8000
+                },
+                "memoryMiB": {
+                  "min": 128,
+                  "max": 16384
+                },
+                "scaleToZero": "optional"
+              },
+              "storage": {
+                "offerings": [
+                  {
+                    "id": "directory",
+                    "name": "Directory",
+                    "access": [
+                      "single-writer",
+                      "shared"
+                    ],
+                    "defaultFor": [
+                      "single-writer",
+                      "shared"
+                    ],
+                    "expandable": true,
+                    "guarantee": "single-machine",
+                    "performance": "standard"
+                  }
+                ],
+                "sizeGib": {
+                  "min": 1,
+                  "max": 1024
+                },
+                "totalGib": null
+              },
+              "needOfferings": [],
+              "label": "shop-production-k3x9q2",
+              "url": "https://shop-production-k3x9q2.apps.example.com",
+              "replicas": 1,
+              "readyReplicas": 1,
+              "cpuMillicores": 1000,
+              "memoryMiB": 512,
+              "timeouts": {
+                "startSeconds": 300,
+                "drainSeconds": 10,
+                "stopSeconds": 60
+              },
+              "suspended": false,
+              "suspendedReason": null,
+              "health": "healthy",
+              "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+              "scaleToZero": false,
+              "scaledToZero": false,
+              "scaleStatus": "applied",
+              "scaleErrorCode": null,
+              "scaleErrorMessage": null,
+              "scaleErrorDetail": null,
+              "currentDeploymentId": "dpl_1111111111111111111111",
+              "latestDeploymentId": "dpl_1111111111111111111111",
+              "configurationChanged": {
+                "variables": [
+                  "STRIPE_KEY"
+                ],
+                "needs": [],
+                "resources": [],
+                "volumes": []
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "project": {
+              "id": "prj_1111111111111111111111",
+              "name": "Acme",
+              "slug": "acme",
+              "defaultStageId": "stg_2222222222222222222222",
+              "role": "admin",
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "app": {
+              "id": "app_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Shop",
+              "slug": "shop",
+              "source": {
+                "type": "workspace",
+                "path": "apps/shop",
+                "name": "Shop"
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "stage": {
+              "id": "stg_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Production",
+              "slug": "production",
+              "position": 2,
+              "isDefault": false,
+              "protected": false,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_2222222222222222222222",
+                "namespace": null,
+                "name": "eu-2",
+                "provider": null
+              },
+              "version": 5,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "move": {
+              "status": "moved",
+              "deployment": {
+                "id": "dpl_1111111111111111111111",
+                "trigger": "move",
+                "status": "healthy",
+                "version": {
+                  "type": "archive",
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "runtime": {
+                  "telo": "0.150.0",
+                  "kernel": "node",
+                  "artifacts": [
+                    {
+                      "type": "image",
+                      "reference": "docker.io/telorun/node:0.150.0-slim",
+                      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    {
+                      "type": "binary",
+                      "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+                      "os": "linux",
+                      "arch": "amd64",
+                      "libc": "gnu",
+                      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                    }
+                  ]
+                },
+                "provenance": {
+                  "repository": "https://github.com/acme/shop",
+                  "commit": "4f2c9a1000000000000000000000000000000000",
+                  "path": "apps/shop",
+                  "dirty": false,
+                  "gitIgnoredFiles": 214
+                },
+                "errorCode": null,
+                "createdAt": "2026-12-01T10:00:00.000Z",
+                "finishedAt": "2026-12-01T10:01:00.000Z"
+              },
+              "error": null
+            }
+          },
+          {
+            "environment": {
+              "id": "env_2222222222222222222222",
+              "projectId": "prj_1111111111111111111111",
+              "appId": "app_1111111111111111111111",
+              "stageId": "stg_1111111111111111111111",
+              "protected": true,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_2222222222222222222222",
+                "namespace": null,
+                "name": "eu-2",
+                "provider": null
+              },
+              "limits": {
+                "instances": {
+                  "min": 1,
+                  "max": 20
+                },
+                "cpuMillicores": {
+                  "min": 50,
+                  "max": 8000
+                },
+                "memoryMiB": {
+                  "min": 128,
+                  "max": 16384
+                },
+                "scaleToZero": "optional"
+              },
+              "storage": {
+                "offerings": [
+                  {
+                    "id": "directory",
+                    "name": "Directory",
+                    "access": [
+                      "single-writer",
+                      "shared"
+                    ],
+                    "defaultFor": [
+                      "single-writer",
+                      "shared"
+                    ],
+                    "expandable": true,
+                    "guarantee": "single-machine",
+                    "performance": "standard"
+                  }
+                ],
+                "sizeGib": {
+                  "min": 1,
+                  "max": 1024
+                },
+                "totalGib": null
+              },
+              "needOfferings": [],
+              "label": "shop-production-k3x9q2",
+              "url": "https://shop-production-k3x9q2.apps.example.com",
+              "replicas": 1,
+              "readyReplicas": 1,
+              "cpuMillicores": 1000,
+              "memoryMiB": 512,
+              "timeouts": {
+                "startSeconds": 300,
+                "drainSeconds": 10,
+                "stopSeconds": 60
+              },
+              "suspended": false,
+              "suspendedReason": null,
+              "health": "healthy",
+              "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+              "scaleToZero": false,
+              "scaledToZero": false,
+              "scaleStatus": "applied",
+              "scaleErrorCode": null,
+              "scaleErrorMessage": null,
+              "scaleErrorDetail": null,
+              "currentDeploymentId": "dpl_1111111111111111111111",
+              "latestDeploymentId": "dpl_1111111111111111111111",
+              "configurationChanged": {
+                "variables": [
+                  "STRIPE_KEY"
+                ],
+                "needs": [],
+                "resources": [],
+                "volumes": []
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "project": {
+              "id": "prj_1111111111111111111111",
+              "name": "Acme",
+              "slug": "acme",
+              "defaultStageId": "stg_2222222222222222222222",
+              "role": "admin",
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "app": {
+              "id": "app_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Shop",
+              "slug": "shop",
+              "source": {
+                "type": "workspace",
+                "path": "apps/shop",
+                "name": "Shop"
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "stage": {
+              "id": "stg_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Production",
+              "slug": "production",
+              "position": 2,
+              "isDefault": false,
+              "protected": false,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_2222222222222222222222",
+                "namespace": null,
+                "name": "eu-2",
+                "provider": null
+              },
+              "version": 5,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "move": null
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
     "name": "delete-stage",
     "request": "deleteStage",
     "parameters": {
@@ -8703,6 +9367,134 @@
     }
   },
   {
+    "name": "drain-target-forwarding",
+    "request": "drainTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "toTargetId": "tgt_2222222222222222222222"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": "docker",
+        "isolated": true,
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": {
+          "state": "connected",
+          "version": "0.3.0",
+          "generation": 1,
+          "supported": true,
+          "enrolledAt": "2026-12-01T10:00:00.000Z",
+          "lastSeenAt": "2026-12-01T10:01:00.000Z",
+          "enrollmentExpiresAt": null
+        },
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": {
+          "toTargetId": "tgt_2222222222222222222222",
+          "startedAt": "2026-12-01T10:01:00.000Z",
+          "startedBy": {
+            "type": "token",
+            "id": "tok_1111111111111111111111",
+            "name": "ci"
+          },
+          "remaining": 0,
+          "moving": 0,
+          "blocked": 0
+        },
+        "forwarding": 2,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
+      }
+    }
+  },
+  {
     "name": "undrain-target",
     "request": "undrainTarget",
     "parameters": {
@@ -9073,6 +9865,76 @@
             },
             "address": "https://shop.apps.example.com",
             "record": "*.apps.example.com",
+            "resolvesHere": true,
+            "checkedAt": "2026-12-01T10:01:00.000Z",
+            "error": null
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-forwards-of-a-moved-stage",
+    "request": "listForwards",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "environmentId": "env_1111111111111111111111",
+            "project": {
+              "id": "prj_1111111111111111111111",
+              "name": "Acme",
+              "slug": "acme",
+              "defaultStageId": "stg_2222222222222222222222",
+              "role": "admin",
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "app": {
+              "id": "app_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Shop",
+              "slug": "shop",
+              "source": {
+                "type": "workspace",
+                "path": "apps/shop",
+                "name": "Shop"
+              },
+              "deletedAt": null,
+              "restorableUntil": null,
+              "version": 1,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "stage": {
+              "id": "stg_1111111111111111111111",
+              "projectId": "prj_1111111111111111111111",
+              "name": "Production",
+              "slug": "production",
+              "position": 2,
+              "isDefault": false,
+              "protected": false,
+              "placement": {
+                "kind": "target",
+                "targetId": "tgt_2222222222222222222222",
+                "namespace": null,
+                "name": "eu-2",
+                "provider": null
+              },
+              "version": 5,
+              "createdAt": "2026-12-01T10:00:00.000Z",
+              "updatedAt": "2026-12-01T10:00:00.000Z"
+            },
+            "address": "https://shop-production-k3x9q2.apps.example.com",
+            "record": "shop-production-k3x9q2.apps.example.com",
             "resolvesHere": true,
             "checkedAt": "2026-12-01T10:01:00.000Z",
             "error": null
@@ -9748,6 +10610,626 @@
             "metadata": {
               "trigger": "deploy"
             }
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-audit-stage-moved",
+    "request": "listAudit",
+    "parameters": {},
+    "query": {
+      "action": "stage.moved"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "aud_1111111111111111111111",
+            "at": "2026-12-01T10:00:00.000Z",
+            "actor": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            },
+            "action": "stage.moved",
+            "target": {
+              "type": "stage",
+              "id": "stg_1111111111111111111111"
+            },
+            "projectId": "prj_1111111111111111111111",
+            "clientAddress": "203.0.113.9",
+            "userAgent": "telo/0.150.0",
+            "metadata": {
+              "toTargetId": "tgt_2222222222222222222222"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "discover-one-sign-in-per-client",
+    "request": "discover",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "protocol": "telo-deploy",
+        "address": "https://telo.apps.example.com",
+        "generations": [
+          {
+            "generation": 1,
+            "url": "https://telo.apps.example.com/deploy/v1"
+          }
+        ],
+        "runner": "https://telo.apps.example.com/runner/v1/",
+        "name": "Acme control plane",
+        "version": "0.3.0",
+        "features": [
+          "members"
+        ],
+        "versionTypes": [
+          "oci"
+        ],
+        "authorization": [
+          {
+            "type": "oauth",
+            "issuer": "https://telo.apps.example.com",
+            "clientId": "telo-cli",
+            "resource": "https://telo.apps.example.com",
+            "scopes": []
+          },
+          {
+            "type": "oauth",
+            "issuer": "https://telo.apps.example.com",
+            "clientId": "studio",
+            "resource": "https://telo.apps.example.com",
+            "scopes": []
+          },
+          {
+            "type": "token"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get-access-of-a-member",
+    "request": "getAccess",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "principal": {
+          "type": "user",
+          "id": "acc_1111111111111111111111",
+          "name": "Ana"
+        },
+        "role": null,
+        "projects": null,
+        "stages": null,
+        "expiresAt": "2026-12-01T10:01:00.000Z",
+        "canCreateProjects": true,
+        "consoleUrl": null
+      }
+    }
+  },
+  {
+    "name": "get-access-of-the-host-admin",
+    "request": "getAccess",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "principal": {
+          "type": "user",
+          "id": "acc_1111111111111111111111",
+          "name": "Ana"
+        },
+        "role": "admin",
+        "projects": null,
+        "stages": null,
+        "expiresAt": "2026-12-01T10:01:00.000Z",
+        "canCreateProjects": true,
+        "consoleUrl": "https://telo.apps.example.com/console"
+      }
+    }
+  },
+  {
+    "name": "list-stages-with-the-callers-role",
+    "request": "listStages",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "stg_1111111111111111111111",
+            "projectId": "prj_1111111111111111111111",
+            "name": "Production",
+            "slug": "production",
+            "position": 2,
+            "isDefault": false,
+            "protected": true,
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null,
+              "isolated": true
+            },
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "role": "viewer"
+          },
+          {
+            "id": "stg_2222222222222222222222",
+            "projectId": "prj_1111111111111111111111",
+            "name": "Staging",
+            "slug": "staging",
+            "position": 1,
+            "isDefault": true,
+            "protected": false,
+            "placement": {
+              "kind": "target",
+              "targetId": "tgt_1111111111111111111111",
+              "namespace": null,
+              "name": "eu-1",
+              "provider": null,
+              "isolated": null
+            },
+            "version": 1,
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "role": "deployer"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "list-members",
+    "request": "listMembers",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {
+      "limit": "1"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "accountId": "acc_1111111111111111111111",
+            "name": "Ana",
+            "email": null,
+            "role": "admin",
+            "stages": null,
+            "status": "active",
+            "addedBy": {
+              "type": "user",
+              "id": "acc_1111111111111111111111",
+              "name": "Ana"
+            },
+            "addedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": "opaque"
+      }
+    }
+  },
+  {
+    "name": "list-members-limited-and-blocked",
+    "request": "listMembers",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "accountId": "acc_2222222222222222222222",
+            "name": "Cleo",
+            "email": "cleo@example.net",
+            "role": "deployer",
+            "stages": [],
+            "status": "blocked",
+            "addedBy": {
+              "type": "user",
+              "id": "acc_1111111111111111111111",
+              "name": "Ana"
+            },
+            "addedAt": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "add-member",
+    "request": "addMember",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "accountId": "acc_2222222222222222222222",
+      "role": "viewer"
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "accountId": "acc_2222222222222222222222",
+        "name": "Cleo",
+        "email": "cleo@example.net",
+        "role": "viewer",
+        "stages": null,
+        "status": "active",
+        "addedBy": {
+          "type": "user",
+          "id": "acc_1111111111111111111111",
+          "name": "Ana"
+        },
+        "addedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "add-member-limited",
+    "request": "addMember",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "accountId": "acc_2222222222222222222222",
+      "role": "deployer",
+      "stages": [
+        "stg_2222222222222222222222"
+      ]
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "accountId": "acc_2222222222222222222222",
+        "name": "Cleo",
+        "email": "cleo@example.net",
+        "role": "deployer",
+        "stages": [
+          "stg_2222222222222222222222"
+        ],
+        "status": "active",
+        "addedBy": {
+          "type": "user",
+          "id": "acc_1111111111111111111111",
+          "name": "Ana"
+        },
+        "addedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "update-member",
+    "request": "updateMember",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "account": "acc_2222222222222222222222"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "stages": [
+        "stg_2222222222222222222222",
+        "stg_1111111111111111111111"
+      ]
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "accountId": "acc_2222222222222222222222",
+        "name": "Cleo",
+        "email": null,
+        "role": "deployer",
+        "stages": [
+          "stg_2222222222222222222222",
+          "stg_1111111111111111111111"
+        ],
+        "status": "active",
+        "addedBy": {
+          "type": "user",
+          "id": "acc_1111111111111111111111",
+          "name": "Ana"
+        },
+        "addedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "update-member-lifting-the-limit",
+    "request": "updateMember",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "account": "acc_2222222222222222222222"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "role": "admin",
+      "stages": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "accountId": "acc_2222222222222222222222",
+        "name": "Cleo",
+        "email": "cleo@example.net",
+        "role": "admin",
+        "stages": null,
+        "status": "active",
+        "addedBy": {
+          "type": "user",
+          "id": "acc_1111111111111111111111",
+          "name": "Ana"
+        },
+        "addedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "remove-member",
+    "request": "removeMember",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "account": "acc_2222222222222222222222"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "list-invitations",
+    "request": "listInvitations",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "inv_1111111111111111111111",
+            "role": "deployer",
+            "stages": [
+              "stg_2222222222222222222222"
+            ],
+            "createdBy": {
+              "type": "user",
+              "id": "acc_1111111111111111111111",
+              "name": "Ana"
+            },
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "expiresAt": "2026-12-08T10:00:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-invitation",
+    "request": "createInvitation",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "role": "deployer",
+      "stages": [
+        "stg_2222222222222222222222"
+      ]
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "token": "tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0",
+        "url": "https://telo.apps.example.com/#invitation=tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0",
+        "record": {
+          "id": "inv_1111111111111111111111",
+          "role": "deployer",
+          "stages": [
+            "stg_2222222222222222222222"
+          ],
+          "createdBy": {
+            "type": "user",
+            "id": "acc_1111111111111111111111",
+            "name": "Ana"
+          },
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "expiresAt": "2026-12-08T10:00:00.000Z"
+        }
+      }
+    }
+  },
+  {
+    "name": "create-invitation-of-a-host-with-no-page",
+    "request": "createInvitation",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "role": "viewer"
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "token": "tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0",
+        "url": null,
+        "record": {
+          "id": "inv_1111111111111111111111",
+          "role": "viewer",
+          "stages": null,
+          "createdBy": {
+            "type": "user",
+            "id": "acc_1111111111111111111111",
+            "name": "Ana"
+          },
+          "createdAt": "2026-12-01T10:00:00.000Z",
+          "expiresAt": "2026-12-08T10:00:00.000Z"
+        }
+      }
+    }
+  },
+  {
+    "name": "revoke-invitation",
+    "request": "revokeInvitation",
+    "parameters": {
+      "invitation": "inv_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
+    }
+  },
+  {
+    "name": "read-invitation",
+    "request": "readInvitation",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "token": "tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "projectName": "Shop",
+        "role": "deployer",
+        "stageNames": [
+          "Staging"
+        ],
+        "invitedBy": {
+          "type": "user",
+          "id": "acc_1111111111111111111111",
+          "name": "Ana"
+        },
+        "expiresAt": "2026-12-08T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "read-invitation-with-no-limit",
+    "request": "readInvitation",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "token": "tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "projectName": "Shop",
+        "role": "deployer",
+        "stageNames": null,
+        "invitedBy": {
+          "type": "user",
+          "id": "acc_1111111111111111111111",
+          "name": "Ana"
+        },
+        "expiresAt": "2026-12-08T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "accept-invitation",
+    "request": "acceptInvitation",
+    "parameters": {},
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "token": "tpi_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIn0"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "prj_1111111111111111111111",
+        "name": "Acme",
+        "slug": "acme",
+        "defaultStageId": "stg_2222222222222222222222",
+        "role": "deployer",
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-audit-invitation-accepted",
+    "request": "listAudit",
+    "parameters": {},
+    "query": {
+      "action": "invitation.accepted"
+    },
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "aud_1111111111111111111111",
+            "at": "2026-12-01T10:00:00.000Z",
+            "actor": {
+              "type": "user",
+              "id": "acc_1111111111111111111111",
+              "name": "Ana"
+            },
+            "action": "invitation.accepted",
+            "target": {
+              "type": "invitation",
+              "id": "inv_1111111111111111111111"
+            },
+            "projectId": "prj_1111111111111111111111",
+            "clientAddress": "203.0.113.9",
+            "userAgent": "telo/0.150.0",
+            "metadata": {}
           }
         ],
         "nextCursor": null

@@ -51,6 +51,8 @@ export interface FakeRunnerOptions {
   identity?: ((url: string) => ProtectedResourceMetadata) | null;
   /** The issuer its discovery's `oauth` way names. */
   issuer?: string;
+  /** The client ids its discovery lists an `oauth` way for, in order; `telo-cli` alone when left out. */
+  clients?: readonly string[];
   /** Answers no discovery, as a host that is no control plane does. */
   noDiscovery?: boolean;
   /** Leaves `runner` out of its discovery. */
@@ -114,7 +116,7 @@ export class FakeRunner {
               version: "0.0.0",
               features: [],
               versionTypes: [],
-              authorization: [{ type: "oauth", issuer, clientId: "telo-cli", resource: url, scopes: [] }],
+              authorization: (options.clients ?? ["telo-cli"]).map((clientId) => ({ type: "oauth", issuer, clientId, resource: url, scopes: [] })),
             },
           };
         } else if (path === "/deploy/v1/access") {

@@ -1,19 +1,23 @@
 import { discoveryUrl, normalizeAddress } from "../address.js";
 import { queryViolations, violations, type Violation } from "../schema-validator.js";
 import { GENERATION, MEDIA_TYPES } from "../generated/codes.js";
-import type { Discovery, Id, Principal, Problem, Role } from "../generated/shapes.js";
+import type { Discovery, Id, Principal, Role } from "../generated/shapes.js";
 import { etagOf, isIdempotencyKey, versionOfEtag } from "../preconditions.js";
-import { problem, type ProblemCode } from "../problems.js";
-import { matchRequest, missingFeatures, permits, type RequestDefinition, type RequestId } from "../requests.js";
+import { effectiveRole, matchRequest, missingFeatures, type RequestDefinition, type RequestId, type RolePlace, type RoleSource } from "../requests.js";
 import { decodeToken } from "../tokens.js";
+import { isHostAdmin, judge, roleSources, shownTo } from "./judge.js";
+import { Refusal } from "./refusal.js";
 
 /** Who a credential stands for, and what it may do. */
 export interface Caller {
   readonly principal: Principal;
-  readonly role: Role;
+  /** The role of the credential itself; null for an account that has none. */
+  readonly role: Role | null;
   readonly projects: readonly Id[] | null;
   readonly stages: readonly Id[] | null;
   readonly expiresAt: string | null;
+  /** The sentence a request of the host is refused with, for a client the host holds to projects. */
+  readonly hostRequestsRefused?: string;
 }
 
 export interface HandledRequest {
@@ -41,15 +45,6 @@ export interface Answer {
 
 export type Handler = (request: HandledRequest) => Answer | Promise<Answer>;
 
-/** A refusal a handler throws. */
-export class Refusal extends Error {
-  readonly problem: Problem & Readonly<Record<string, unknown>>;
-  constructor(code: ProblemCode, detail?: string, options?: Parameters<typeof problem>[2]) {
-    super(code);
-    this.problem = problem(code, detail, options);
-  }
-}
-
 export interface HostDescription {
   readonly address: string;
   readonly name: string;
@@ -60,7 +55,13 @@ export interface HostDescription {
   /** Who a credential stands for; null for one that is not valid here. */
   readonly authenticate: (token: string) => Caller | null;
   readonly handlers: Partial<Record<RequestId, Handler>>;
-  /** Whether the caller may see what the request names, and the stage it acts in. */
+  /** The ids of a project's stages; none for a project that is not there. */
+  readonly stageIdsOf: (projectId: Id) => readonly Id[];
+  /** The caller's membership of a project, beside the role of the credential itself. */
+  readonly membershipOf?: (caller: Caller, projectId: Id) => RoleSource | null;
+  /** `Access.canCreateProjects`; without, a host's admin limited to nothing. */
+  readonly mayCreateProjects?: (caller: Caller) => boolean;
+  /** The project a request names and the stage it acts in. */
   readonly scopeOf?: (request: HandledRequest) => { readonly projectId: Id | null; readonly stageId: Id | null; readonly protected: boolean } | null;
   /** Requests outside the generation's base: the exchanges of `authorization`. */
   readonly outside?: (request: Request, url: URL) => Promise<Response | null>;
@@ -118,7 +119,24 @@ export class HostCore {
     if (missing !== undefined && missing !== "archives") throw new Refusal("feature_unsupported", undefined, { extensions: { feature: missing } });
     const handled: HandledRequest = { definition, parameters, query: url.searchParams, body, bytes, headers: request.headers, caller, ifMatch: precondition(definition, request.headers) };
     this.permit(handled);
-    return responseOf(definition, await this.once(handled, `${caller.principal.id} ${request.method} ${url.pathname}`, handler));
+    const done = await this.once(handled, `${caller.principal.id} ${request.method} ${url.pathname}`, handler);
+    const shape = definition.responses[String(done.status)];
+    const shown = typeof shape === "string" && done.body !== undefined ? shownTo(shape, done.body, (place) => this.roleIn(caller, place), this.host.stageIdsOf, this.host.features.includes("members")) : done.body;
+    return responseOf(definition, { ...done, body: shown });
+  }
+
+  /** The caller's role in a place, by its credential and its membership. */
+  roleIn(caller: Caller, place: RolePlace): Role | null {
+    return effectiveRole(this.sourcesOf(caller, place.projectId), place);
+  }
+
+  /** The caller's role in a project as a whole; null for one it may not see. */
+  projectRole(caller: Caller, projectId: Id): Role | null {
+    return this.roleIn(caller, { projectId, stageIds: this.host.stageIdsOf(projectId) });
+  }
+
+  private sourcesOf(caller: Caller, projectId: Id): readonly RoleSource[] {
+    return roleSources(caller, this.host.membershipOf?.(caller, projectId) ?? null);
   }
 
   private authenticate(headers: Headers): Caller {
@@ -138,24 +156,12 @@ export class HostCore {
   }
 
   private permit(request: HandledRequest): void {
-    const { definition, caller } = request;
-    if (definition.scope === "host" && definition.role === "admin" && (caller.projects !== null || caller.stages !== null)) {
-      throw new Refusal("insufficient_role", undefined, { extensions: { requiredRole: "admin", stageId: null } });
-    }
+    const { definition, parameters, caller } = request;
     const scope = this.host.scopeOf?.(request) ?? null;
-    if (scope && caller.projects !== null && definition.scope === "project" && (scope.projectId === null || !caller.projects.includes(scope.projectId))) throw new Refusal("not_found");
-    if (definition.role === null) return;
-    const deny = (requiredRole: string, stageId: string | null): never => {
-      throw new Refusal("insufficient_role", undefined, { extensions: { requiredRole, stageId } });
-    };
-    if (!permits(caller.role, definition.role as Role)) deny(definition.role, null);
-    if (caller.stages !== null && definition.role !== "viewer") {
-      if (!scope || scope.stageId === null) {
-        // An archive is the project's content; everything else with no stage changes the project.
-        if (definition.feature !== "archives") deny(definition.role, null);
-      } else if (!caller.stages.includes(scope.stageId)) deny(definition.role, scope.stageId);
-    }
-    if (definition.protectedStage && scope?.protected && caller.role !== "admin" && !caller.stages?.includes(scope.stageId!)) deny("admin", scope.stageId);
+    const projectId = scope?.projectId ?? null;
+    const sources = projectId === null ? [] : this.sourcesOf(caller, projectId);
+    const stageIds = projectId === null ? [] : this.host.stageIdsOf(projectId);
+    judge({ definition, parameters, caller, scope, sources, stageIds, mayCreateProjects: this.host.mayCreateProjects?.(caller) ?? isHostAdmin(caller) });
   }
 
   /** The effect of a key once, and the resource as it is for a repeat. */

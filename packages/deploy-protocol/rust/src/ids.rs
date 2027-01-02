@@ -18,6 +18,8 @@ pub enum IdKind {
     Trust,
     Subscription,
     NeedOffering,
+    Account,
+    Invitation,
 }
 
 impl IdKind {
@@ -37,6 +39,8 @@ impl IdKind {
             Self::Trust => "tru",
             Self::Subscription => "sub",
             Self::NeedOffering => "nof",
+            Self::Account => "acc",
+            Self::Invitation => "inv",
         }
     }
 }

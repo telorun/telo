@@ -3,7 +3,7 @@ import type { RunnerCapabilities, SharesFeature } from "@telorun/runner-protocol
 
 import type { DiscoveredHost } from "../deploy/control-plane-client.js";
 import { discoverWithTrust, type DeployAccess } from "../deploy/control-plane-connection.js";
-import { oauthAuthorization, type OAuthAuthorization } from "../deploy/control-plane-oauth.js";
+import { cliOAuthAuthorization, type OAuthAuthorization } from "../deploy/control-plane-oauth.js";
 import { openRequest, readBody, WireUnreachable, type WireAnswer } from "../deploy/control-plane-wire.js";
 import { DeployError } from "../deploy/deploy-error.js";
 import { controlPlaneIdentityProblem, sameResource } from "../sign-in/runner-identity.js";
@@ -51,7 +51,7 @@ export async function reachControlPlane(address: string, access: DeployAccess, s
   }
   const capabilities = await readCapabilities(host, runner);
   if (!capabilities.features?.shares) throw new ShareRefusal("ERR_SHARE_CONTROL_PLANE_UNSUPPORTED", `${host.address} offers no shares`);
-  const oauth = host.discovery.authorization.map(oauthAuthorization).find((entry) => entry !== undefined);
+  const oauth = cliOAuthAuthorization(host);
   if (oauth === undefined) {
     throw new ShareRefusal("ERR_SHARE_CONTROL_PLANE_UNSUPPORTED", `${host.address} offers no account sign-in to share with`);
   }

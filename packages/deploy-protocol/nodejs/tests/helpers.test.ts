@@ -8,6 +8,8 @@ const tokens = read("conformance/tokens.json");
 const addresses = read("conformance/addresses.json");
 const headers = read("conformance/headers.json");
 
+const roles = read("conformance/roles.json");
+
 const named = (vectors: any[]): [string, any][] => vectors.map((vector) => [vector.name ?? vector.text, vector]);
 
 describe("tokens", () => {
@@ -31,6 +33,10 @@ describe("tokens", () => {
     if (refused) expect(() => protocol.decodeTokens(text)).toThrow(protocol.TokenError);
     else expect(protocol.decodeTokens(text).map(({ content }) => content.address)).toEqual(expected);
   });
+});
+
+describe("effective roles", () => {
+  it.each(named(roles))("%s", (_, { sources, place, role }: any) => expect(protocol.effectiveRole(sources, place)).toBe(role));
 });
 
 const authorities = read("conformance/authorities.json");

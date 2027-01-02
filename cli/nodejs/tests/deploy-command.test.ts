@@ -318,7 +318,7 @@ describe("telo auth login", () => {
     const access = accessIn();
     await access.credentials!.update((document) => ({ document: { ...document, controlPlanes: { [served.address]: { token: served.token, expiresAt: null, signedInAt: new Date().toISOString() } } }, result: undefined }));
     await runAuthStatus({ ...defaultCliServices({}), signIn: access.signIn, credentials: access.signIn }, access);
-    expect(envelope().controlPlanes).toEqual([{ address: served.address, verified: true, role: "admin" }]);
+    expect(envelope().controlPlanes).toEqual([{ address: served.address, verified: true, role: "admin", principal: expect.objectContaining({ type: "token" }) }]);
     expect(stderr.join("")).toContain(served.address);
     expect(stderr.join("")).not.toContain("tdt_");
   });

@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import type { Target } from "@telorun/deploy-protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { followDrain, followTeardown, moveLine, recordLines, sessionLines, sessionsUpdateLine, stillLost, targetState, TEARDOWN_SILENCE_MS, TEARDOWN_WAIT_MS } from "../src/deploy/deploy-targets.js";
+import { followDrain, followTeardown, recordLines, sessionLines, sessionsUpdateLine, stillLost, targetState, TEARDOWN_SILENCE_MS, TEARDOWN_WAIT_MS } from "../src/deploy/deploy-targets.js";
+import { moveLine } from "../src/deploy/deploy-moves.js";
 
 // The deploy protocol's own host of every feature, in memory: what a full control plane answers.
 import { fullHost, fullHostWorld } from "../../../packages/deploy-protocol/nodejs/tests/full-host.js";
@@ -110,6 +111,36 @@ describe("variables and needs", () => {
   });
 });
 
+describe("projects", () => {
+  it("refuses a project name that gives no slug unless --slug does, sending nothing", async () => {
+    const before = host.projects.size;
+    const run = await telo(["projects", "create", "日本"]);
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain("The name '日本' gives no slug: pass --slug <slug>");
+    expect(host.projects.size).toBe(before);
+  });
+});
+
+describe("members and invitations", () => {
+  it("refuses a change that names nothing or both a limit and its lifting, as an invocation", async () => {
+    const both = await telo(["members", "update", "acc_00000000", "--all-stages", "--allow-stage", "staging"]);
+    expect(both.status).toBe(2);
+    expect(both.stderr).toContain("it does not go with --allow-stage");
+    expect((await telo(["members", "update", "acc_00000000"])).status).toBe(2);
+  });
+
+  it("reads an invitation from standard input, asking nothing", async () => {
+    for (const flag of [["--project", "shop"], ["--control-plane", served.address]]) {
+      const named = await telo(["invitations", "accept", ...flag], { stdin: "hello\n" });
+      expect(named.status).toBe(2);
+      expect(named.stderr).toContain("The invitation names its control plane and project; --project and --control-plane do not go with accept.");
+    }
+    const run = await telo(["invitations", "accept"], { stdin: "hello\n" });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("ERR_DEPLOY_INVITATION_INVALID");
+  });
+});
+
 describe("addresses, domains and volumes", () => {
   it("lists why an address is not routed: on the address, its domains and its wanted rollout, with the detail where given", async () => {
     fullHostWorld(host).declare(environment().id, {
@@ -170,6 +201,9 @@ describe("apps, stages and projects", () => {
   it("creates a stage that is not the default, and makes it the default", async () => {
     const created = await telo(["stages", "create", "QA", "--slug", "qa", "-o", "json"]);
     expect(json(created).stage).toMatchObject({ slug: "qa", isDefault: false });
+    const moved = await telo(["stages", "move", "qa", "--target", "eu-2", "--no-wait", "-o", "json"]);
+    expect(moved.status).toBe(0);
+    expect(json(moved)).toMatchObject({ ok: true, stage: { slug: "qa", placement: { name: "eu-2" } }, environments: [{ app: { slug: "shop" } }] });
     const made = await telo(["stages", "default", "qa", "-o", "json"]);
     expect(made.status).toBe(0);
     expect(project().defaultStageId).toBe(stage("qa").id);

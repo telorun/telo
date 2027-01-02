@@ -16,6 +16,7 @@ export const FEATURES = {
   "stages.create": "creating, changing and deleting stages, and choosing the default",
   "stages.order": "reordering stages",
   "stages.protected": "protected stages",
+  "stages.move": "moving a stage to another target",
   "apps.create": "creating, changing and deleting apps, and adding one to a stage or taking it out",
   "archives": "versions of type `archive`, and of type `source` where `versionTypes` holds it: uploading, asking for and reading archives",
   "teloVersions": "listing telo releases, and the registry mirror holding them",
@@ -50,7 +51,8 @@ export const FEATURES = {
   "defaultPlacement": "the default placement",
   "placements.subscription": "placements on subscriptions",
   "deploymentState": "one read of everything that runs",
-  "audit": "the audit log"
+  "audit": "the audit log",
+  "members": "project members and invitations"
 } as const;
 
 /** The refusal codes: their status, meaning, extension members and whether a client may retry. An open set. */
@@ -86,9 +88,17 @@ export const PROBLEMS = {
     ],
     "meaning": "The credential may see this and may not do it.",
     "extensions": {
-      "requiredRole": "the role that may",
-      "stageId": "the protected or excluded stage, null otherwise"
+      "requiredRole": "the role in the project or the stage that may; null where no role in a project decides, and `detail` then says who may",
+      "stageId": "the stage where the role would do but for a limit or the protection, null otherwise"
     },
+    "retry": "no"
+  },
+  "account_required": {
+    "status": [
+      403
+    ],
+    "meaning": "The request is for an account, and the credential is nobody's.",
+    "extensions": {},
     "retry": "no"
   },
   "origin_not_allowed": {
@@ -107,11 +117,19 @@ export const PROBLEMS = {
     "extensions": {},
     "retry": "no"
   },
+  "invitation_invalid": {
+    "status": [
+      404
+    ],
+    "meaning": "The invitation cannot be used: used, revoked, expired or never made.",
+    "extensions": {},
+    "retry": "no"
+  },
   "feature_unsupported": {
     "status": [
       404
     ],
-    "meaning": "The host does not serve the request, or the member, query parameter or variant it carries.",
+    "meaning": "The host does not serve the request, or the member, query parameter or variant it carries, or does not serve it for what it names (moving a stage on a subscription).",
     "extensions": {
       "feature": "the feature that would advertise it, null when none would"
     },
@@ -132,6 +150,22 @@ export const PROBLEMS = {
       409
     ],
     "meaning": "Another live one of the same parent has the name.",
+    "extensions": {},
+    "retry": "no"
+  },
+  "member_exists": {
+    "status": [
+      409
+    ],
+    "meaning": "The account is a member of the project already.",
+    "extensions": {},
+    "retry": "no"
+  },
+  "last_project_admin": {
+    "status": [
+      409
+    ],
+    "meaning": "It would leave the project without an active `admin` limited to no stage.",
     "extensions": {},
     "retry": "no"
   },
@@ -169,6 +203,14 @@ export const PROBLEMS = {
     "extensions": {
       "environmentIds": "the environments, as far as the caller may see them"
     },
+    "retry": "no"
+  },
+  "stage_in_use": {
+    "status": [
+      409
+    ],
+    "meaning": "An app was deployed in the stage, so its placement is changed by moving it.",
+    "extensions": {},
     "retry": "no"
   },
   "target_hosts_control_plane": {
@@ -288,7 +330,7 @@ export const PROBLEMS = {
     "status": [
       409
     ],
-    "meaning": "The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on.",
+    "meaning": "The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on, or of moving its stage.",
     "extensions": {
       "needOfferingIds": "the offerings"
     },
@@ -607,7 +649,8 @@ export const TRIGGERS = [
   "addresses",
   "resume",
   "drain",
-  "claims"
+  "claims",
+  "move"
 ] as const;
 
 export const DEPLOYMENT_STATUSES = [
